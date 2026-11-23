@@ -62,10 +62,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-full flex flex-col">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[120] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground">
+          Skip to content
+        </a>
         <ScrollProgress />
         <IntroLoader logoSrc="/images/brand/airguard-logo-blue.png" className="flex flex-1 flex-col">
           <Header />
-          <main tabIndex={-1} className="flex-1 outline-none">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 outline-none">{children}</main>
           <Footer />
         </IntroLoader>
         {/* Phones: buy / ask / call, always one tap away */}

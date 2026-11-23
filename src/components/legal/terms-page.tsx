@@ -969,16 +969,16 @@ export function TermsOfServicePage() {
 
               {/* Bottom Quick Action Banner */}
               <Reveal>
-                <div className="rounded-3xl bg-[#102639] p-8 text-white md:p-12">
+                <div className="rounded-3xl border border-navy/10 bg-white/70 p-8 text-navy shadow-[0_18px_40px_-30px_rgba(23,34,54,0.4)] md:p-12">
                   <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                     <div>
-                      <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a8d8db]">
+                      <span className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-500">
                         Still have questions?
                       </span>
-                      <h3 className="mt-2 text-2xl font-medium tracking-tight text-white md:text-3xl">
+                      <h3 className="mt-2 text-2xl font-medium tracking-tight text-navy md:text-3xl">
                         We are here to assist your practice.
                       </h3>
-                      <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/70">
+                      <p className="mt-2 max-w-xl text-sm leading-relaxed text-navy/70">
                         Whether you are evaluating the AirGuard™ LT shield, MP, or XP line, our team will provide clear, thorough answers.
                       </p>
                     </div>
@@ -993,7 +993,7 @@ export function TermsOfServicePage() {
                       </Link>
                       <button
                         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                        className="rounded-full border border-white/20 bg-white/5 px-5 py-3.5 text-sm font-medium text-white transition hover:bg-white/10"
+                        className="rounded-full border border-navy/15 bg-white/70 px-5 py-3.5 text-sm font-medium text-navy transition hover:border-brand-400 hover:text-brand-500"
                       >
                         Back to Top ↑
                       </button>

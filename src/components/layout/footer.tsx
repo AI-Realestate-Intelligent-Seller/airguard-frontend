@@ -43,36 +43,36 @@ const socialLinks: Record<keyof typeof socialIcons, string> = {
 export function Footer() {
   const t = useT();
   return (
-    <footer className="bg-navy text-white">
+    <footer className="border-t border-navy/10 text-navy [background:var(--home-bg)]">
       {/* Phones: address and Learn More side by side, Connect across the row below. md+: three columns. */}
       <Container className="grid grid-cols-[1.3fr_1fr] gap-x-5 gap-y-10 py-16 md:grid-cols-3 md:gap-10 md:py-20">
         <Reveal from="left" className="min-w-0">
           <Link href="/" className="inline-flex">
             <AnimatedLogo size={64} rings={2} particleCount={10} glow alt="AirGuard" />
           </Link>
-          <address className="mt-4 text-sm not-italic text-white/70 leading-relaxed">
+          <address className="mt-4 text-sm not-italic text-navy/70 leading-relaxed">
             AirGuard Health
             <br />
             <bdi dir="ltr">21200 S. LaGrange Rd, Suite 142</bdi>
             <br />
             <bdi dir="ltr">Frankfort, IL 60423</bdi>
             <br />
-            <Link href="mailto:info@airguardhealth.com" className="hover:text-white">
+            <Link href="mailto:info@airguardhealth.com" className="hover:text-brand-500">
               info@<wbr />airguardhealth.com
             </Link>
             <br />
-            <Link href="tel:+18774123405" dir="ltr" className="hover:text-white">
+            <Link href="tel:+18774123405" dir="ltr" className="hover:text-brand-500">
               (877) 412-3405
             </Link>
           </address>
         </Reveal>
 
         <Reveal delay={0.08} className="min-w-0">
-          <h4 className="text-sm font-medium text-white/90">{t("Learn More")}</h4>
+          <h4 className="text-sm font-medium text-navy">{t("Learn More")}</h4>
           <ul className="mt-4 space-y-2">
             {footerLearnMore.map((item) => (
               <li key={item.label}>
-                <Link href={item.href} className="text-sm text-white/70 hover:text-white">
+                <Link href={item.href} className="text-sm text-navy/70 hover:text-brand-500">
                   {t(item.label)}
                 </Link>
               </li>
@@ -81,11 +81,11 @@ export function Footer() {
         </Reveal>
 
         <Reveal from="right" delay={0.16} className="col-span-2 md:col-span-1">
-          <h4 className="text-sm font-medium text-white/90">{t("Connect")}</h4>
+          <h4 className="text-sm font-medium text-navy">{t("Connect")}</h4>
           <ul className="mt-4 space-y-2">
             {footerConnect.map((item) => (
               <li key={item.label}>
-                <Link href={item.href} className="text-sm text-white/70 hover:text-white">
+                <Link href={item.href} className="text-sm text-navy/70 hover:text-brand-500">
                   {t(item.label)}
                 </Link>
               </li>
@@ -99,7 +99,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={name}
-                className="text-white/70 hover:text-white"
+                className="text-navy/70 hover:text-brand-500"
               >
                 {icon}
               </Link>
@@ -108,9 +108,9 @@ export function Footer() {
         </Reveal>
       </Container>
 
-      <div className="border-t border-white/10 py-6">
+      <div className="border-t border-navy/10 py-6">
         <Container>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-navy/55">
             {t("© 2026 AirGuard Health. All rights reserved.")}
           </p>
         </Container>

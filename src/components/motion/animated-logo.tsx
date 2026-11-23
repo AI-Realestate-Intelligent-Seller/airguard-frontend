@@ -5,7 +5,8 @@ import Image from "next/image";
 import { motion } from "motion/react";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
 import { cn } from "@/lib/utils";
-import logo from "../../../public/images/brand/airguard-logo-white.png";
+import logoWhite from "../../../public/images/brand/airguard-logo-white.png";
+import logoBlue from "../../../public/images/brand/airguard-logo-blue.png";
 
 const subscribeToHydration = () => () => {};
 
@@ -104,7 +105,9 @@ export function AnimatedLogo({
           );
         })}
 
-      <Image src={logo} alt={alt} style={{ height: size, width: "auto" }} />
+      {/* the blue mark on light surfaces, the white one in dark mode */}
+      <Image src={logoBlue} alt={alt} className="dark:hidden" style={{ height: size, width: "auto" }} />
+      <Image src={logoWhite} alt={alt} className="hidden dark:block" style={{ height: size, width: "auto" }} />
     </div>
   );
 }

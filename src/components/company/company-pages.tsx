@@ -5,7 +5,6 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   ArrowUpRight,
-  ArrowRight,
   Phone,
   Mail,
   MapPin,
@@ -36,29 +35,29 @@ const story = [
   {
     label: "The beginning",
     number: "01",
-    kicker: "Chairside Dentistry · The Origin",
-    title: "A question that changed dentistry and operatory wellness.",
-    text: "AirGuard™ LT began chairside, with Dr. James Orrington II, DDS, and an extra-oral suction unit. Masks, face shields and other protective gear each did part of the job, but he believed there was a better way to protect the clinician and the patient: at the source, without changing how dentists work — safeguarding the health and wellness of dental staff and patients alike.",
+    kicker: "The first AirGuard model",
+    title: "Why AirGuard LT was developed",
+    text: "When his practice closed in March 2020, Dr. James Orrington II, DDS, purchased an extra-oral suction unit. He wanted to add a shield near the working area to help contain splatter during dental procedures. That idea became AirGuard LT.",
     image: drOrringtonDemo,
-    caption: "Dr. James Orrington II, DDS, evaluating chairside extra-oral containment in clinical dentistry.",
+    caption: "Dr. James Orrington II demonstrating AirGuard LT in a dental operatory.",
   },
   {
     label: "The idea",
     number: "02",
-    kicker: "Design with Purpose · Clean-Air Wellness",
-    title: "A barrier. A way forward for modern dentistry.",
-    text: "Dr. Orrington II’s breakthrough centered around placing an engineered shield directly on the extra-oral suction arm to create both a physical barrier and an active aerodynamic capture zone right at the source. His initial vision transformed dental operatory wellness, quickly expanding to include the AirGuard™ MP and XP models for comprehensive practice protection.",
+    kicker: "Shield and suction design",
+    title: "A shield that mounts to a suction arm",
+    text: "Dr. Orrington designed the shield to sit on the extra-oral suction arm above the working area. The concept later led to the MP and XP models, which add integrated lighting, and in the case of XP, magnification and an HD camera.",
     image: ltTesting,
-    caption: "Aerodynamic barrier protecting the operatory directly at the oral source.",
+    caption: "AirGuard LT shown in a chairside setup.",
   },
   {
     label: "The collaboration",
     number: "03",
-    kicker: "Beyond Design, Inc. · Medical Engineering",
-    title: "An idea, brought to life through rigorous innovation.",
-    text: "To create an exceptional medical-grade product for daily dentistry, Dr. Orrington II leveraged the industrial design and human-factors expertise of Beyond Design, Inc. Their collaborative development and ergonomic refinement brought AirGuard™ to dental clinics nationwide.",
+    kicker: "Design collaboration",
+    title: "Refining the AirGuard design with Beyond Design",
+    text: "Dr. Orrington worked with the industrial design firm Beyond Design, Inc. to refine the shield’s shape, material, and size for use at the dental chair.",
     image: drOrringtonDemo,
-    caption: "Collaborative refinement between practicing dentists and medical device engineers.",
+    caption: "Dr. Orrington demonstrating the AirGuard LT design.",
   },
 ];
 
@@ -119,26 +118,22 @@ function PageHero() {
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-brand-500/20 bg-brand-500/[0.06] px-4 py-1.5">
             <HeartPulse size={14} className="text-brand-500" />
             <span className="text-xs font-medium uppercase tracking-[0.08em] text-brand-600 dark:text-brand-300">
-              Our Story · Advancing Dentistry & Operatory Wellness
+              Founded by a practicing dentist
             </span>
           </div>
 
           <h1 className="max-w-3xl text-4xl font-medium leading-[1.08] tracking-tight sm:text-5xl md:text-6xl">
-            Born from dentistry.
-            <br />
-            <span className="text-brand-500 dark:text-brand-300">
-              Built for whole-practice wellness.
-            </span>
+            About AirGuard Health
           </h1>
 
           <p className="mt-7 max-w-xl text-base leading-8 text-muted-foreground">
-            The AirGuard™ story begins chairside with a dentist, an unprecedented clinical challenge, and the unyielding belief that dentistry and healthcare wellness deserve better protection.
+            Dentist Dr. James Orrington II developed AirGuard LT to bring a physical shield closer to the working area. He worked with Beyond Design to refine the first AirGuard dental aerosol guard.
           </p>
 
-          <a href="#story" className="company-button mt-8">
-            Explore our clinical journey
-            <ArrowRight size={17} />
-          </a>
+          <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href="/products#compare" className="company-button min-h-11">Compare AirGuard models</Link>
+            <a href="#story" className="inline-flex min-h-11 items-center font-medium text-brand-600 underline underline-offset-4 dark:text-brand-300">Read the AirGuard story</a>
+          </div>
         </Reveal>
 
         <Reveal from="right" delay={0.15}>
@@ -164,7 +159,7 @@ function PageHero() {
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Pioneering chairside protection and whole-practice wellness.
+                      Demonstrating the AirGuard LT chairside shield.
                     </p>
                   </div>
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/25 px-3 py-1 text-xs text-brand-600 dark:text-brand-300">
@@ -193,10 +188,10 @@ export function AboutPage() {
           <Reveal>
             <div className="flex items-center gap-2">
               <Sparkles size={16} className="text-[#4067b1]" />
-              <p className="company-kicker !mb-0">From a practice to a purpose</p>
+              <p className="company-kicker !mb-0">Product development</p>
             </div>
             <h2 className="company-title mt-3">
-              The AirGuard™ Story in Modern Dentistry &amp; Wellness
+              How AirGuard began
             </h2>
           </Reveal>
 
@@ -209,7 +204,7 @@ export function AboutPage() {
                   id={`story-tab-${i}`}
                   role="tab"
                   aria-selected={active === i}
-                  aria-controls="story-panel"
+                  aria-controls={`story-panel-${i}`}
                   onClick={() => setActive(i)}
                   onKeyDown={(e) => {
                     if (
@@ -256,42 +251,45 @@ export function AboutPage() {
               ))}
             </div>
 
-            {/* Active Story Panel with Clinical Photo */}
-            <div
-              role="tabpanel"
-              id="story-panel"
-              aria-labelledby={`story-tab-${active}`}
-              className="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-sm md:p-12"
-            >
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#eef3fb] px-3 py-0.5 text-xs font-semibold text-[#2b3f63]">
-                  {story[active].kicker}
-                </span>
-              </div>
-
-              <h3 className="mt-4 text-2xl font-medium leading-tight text-[#172236] md:text-3xl">
-                {story[active].title}
-              </h3>
-
-              <p className="mt-5 text-base leading-8 text-slate-600">
-                {story[active].text}
-              </p>
-
-              {/* Real Doctor / Clinical Testing Photo — Clean, direct presentation */}
-              <div className="mt-8">
-                <div className="overflow-hidden rounded-2xl shadow-md">
-                  <Image
-                    src={story[active].image}
-                    alt={story[active].caption}
-                    className="w-full h-auto block rounded-2xl object-cover"
-                  />
+            {story.map((chapter, i) => (
+              <div
+                key={chapter.number}
+                role="tabpanel"
+                id={`story-panel-${i}`}
+                aria-labelledby={`story-tab-${i}`}
+                hidden={active !== i}
+                className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-8 md:p-12"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-[#eef3fb] px-3 py-0.5 text-xs font-semibold text-[#2b3f63]">
+                    {chapter.kicker}
+                  </span>
                 </div>
-                <p className="mt-3 text-xs text-slate-600">
-                  <strong className="font-semibold text-slate-900">Clinical Archive: </strong>
-                  {story[active].caption}
+
+                <h3 className="mt-4 text-2xl font-medium leading-tight text-[#172236] md:text-3xl">
+                  {chapter.title}
+                </h3>
+
+                <p className="mt-5 text-base leading-8 text-slate-600">
+                  {chapter.text}
                 </p>
+
+                {/* Real Doctor / Clinical Testing Photo — Clean, direct presentation */}
+                <div className="mt-8">
+                  <div className="overflow-hidden rounded-2xl shadow-md">
+                    <Image
+                      src={chapter.image}
+                      alt={chapter.caption}
+                      className="w-full h-auto block rounded-2xl object-cover"
+                    />
+                  </div>
+                  <p className="mt-3 text-xs text-slate-600">
+                    <strong className="font-semibold text-slate-900">Clinical Archive: </strong>
+                    {chapter.caption}
+                  </p>
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </Container>
       </section>
@@ -311,7 +309,7 @@ export function AboutPage() {
                 />
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
-                {["Lightweight", "Unobtrusive", "Shapeable", "Dentistry Standard"].map(
+                {["Lightweight", "Unobtrusive", "Shapeable"].map(
                   (t) => (
                     <span
                       key={t}
@@ -335,10 +333,10 @@ export function AboutPage() {
               </div>
               <div className="mt-3">
                 <p className="text-sm font-semibold text-slate-800">
-                  Clinical Operatory Testing · Dentistry &amp; Wellness
+                  AirGuard LT prototype evaluation
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Validating chairside protection under active dental operatory conditions.
+                  The shield shown in a dental operatory.
                 </p>
               </div>
             </div>
@@ -348,35 +346,28 @@ export function AboutPage() {
           <Reveal>
             <div className="inline-flex items-center gap-2 rounded-full bg-[#eef3fb] px-3.5 py-1 text-xs font-semibold text-[#2b3f63]">
               <ShieldCheck size={14} className="text-[#4067b1]" />
-              <span>Evidence-Based Innovation</span>
+              <span>Prototype development</span>
             </div>
 
             <p className="company-kicker mt-4">Every detail matters</p>
             <h2 className="company-title">
-              Rigorous testing.
-              <br />
-              Thoughtful refinement for dentistry wellness.
+              How the AirGuard LT design was refined
             </h2>
 
             <p className="mt-7 leading-8 text-slate-600">
-              With an initial concept for AirGuard™ LT, Dr. Orrington II and Beyond Design,
-              Inc., worked together to establish rigorous standard requirements for modern
-              dentistry. The material had to be exceptionally lightweight, shapeable, and
-              cost-effective.
+              Dr. Orrington and Beyond Design evaluated lightweight materials that could be shaped into a clear shield.
             </p>
 
             <p className="mt-4 leading-8 text-slate-600">
-              Crucially, the size and optical contour had to be unobtrusive — preserving the
-              dentist&apos;s natural hand speed, ergonomic posture, and visual line of sight
-              without making patients feel closed in.
+              They considered how the size and shape would affect visibility and movement around the dental chair.
             </p>
 
             <p className="mt-4 leading-8 text-slate-600">
-              After iterative prototype evaluations and real-world trials across active
-              operatories, the design was validated by practicing dentists and dental
-              hygienists, establishing a new gold standard for operatory air hygiene and wellness
-              in dentistry.
+              The team evaluated several versions before selecting the design.
             </p>
+            <Link href="/research" className="mt-3 inline-flex min-h-11 items-center font-medium text-brand-600 underline underline-offset-4 dark:text-brand-300">
+              Explore AirGuard research
+            </Link>
           </Reveal>
         </Container>
       </section>
@@ -390,7 +381,7 @@ export function AboutPage() {
                 Voices from the dental practice
               </p>
               <h2 className="company-title !text-white">
-                Care in dentistry and wellness, in their own words.
+                What clinicians say about AirGuard LT
               </h2>
             </div>
             <span className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium text-[#a9c1ec]">
@@ -450,18 +441,14 @@ export function AboutPage() {
         <Container className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
           <div>
             <h2 className="company-title">
-              Elevate dentistry and wellness
-              <br />
-              across your practice.
+              Talk to AirGuard Sales
             </h2>
             <p className="mt-5 max-w-2xl leading-8 text-slate-600">
-              The AirGuard™ family of products is bridging the gap in chairside protection in the
-              dental industry. To purchase an AirGuard™ system for your operatory, reach out
-              today and a member of our clinical sales team will be with you promptly.
+              Ask our team about model compatibility, pricing, or ordering for your dental practice.
             </p>
           </div>
-          <Link href="/contact" className="company-button">
-            <span>Contact us</span>
+          <Link href="/contact?product=airguard#contact-form" className="company-button min-h-11">
+            <span>Request a Quote</span>
             <ArrowUpRight size={18} />
           </Link>
         </Container>
@@ -472,17 +459,25 @@ export function AboutPage() {
   );
 }
 
+// Mirrors the public inboxes configured by the CRM inquiry inbox migration.
+const inquiryTopics = [
+  { id: "product", label: "Product & sales", description: "Product questions, pricing, quotes, and demos." },
+  { id: "orders", label: "Orders & deliveries", description: "Order status, shipping, invoices, and returns." },
+  { id: "partnerships", label: "Partnerships & wholesale", description: "Distribution, clinic groups, bulk orders, and business proposals." },
+  { id: "general", label: "General", description: "Media, careers, feedback, and other questions." },
+] as const;
+const inquiryEmail = "info@airguardhealth.com";
+
 export function ContactPage() {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
-  const [topic, setTopic] = useState("Dentistry & Product questions");
+  const [topic, setTopic] = useState<(typeof inquiryTopics)[number]["id"]>("product");
   // Any number of products, and any number of types within each (none = the whole range).
   const [productIds, setProductIds] = useState<string[]>([]);
   const [types, setTypes] = useState<Record<string, string[]>>({});
   const [productError, setProductError] = useState(false);
-  /** The send-off: envelope flight, then the confirmation card. */
-  const [sent, setSent] = useState<{ key: number; from: { x: number; y: number } | null; summary: string } | null>(null);
+  const [sent, setSent] = useState<{ from: { x: number; y: number } | null; summary: string } | null>(null);
   const reduceMotion = useMotionPreference();
   const chosen = contactProducts.filter((p) => productIds.includes(p.id));
 
@@ -512,31 +507,29 @@ export function ContactPage() {
 
   async function copyEmail() {
     try {
-      await navigator.clipboard.writeText("info@airguardhealth.com");
+      await navigator.clipboard.writeText(inquiryEmail);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setStatus("Email: info@airguardhealth.com");
+      setStatus(`Email: ${inquiryEmail}`);
     }
   }
 
   function submitInquiry(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (chosen.length === 0) {
+    if (topic === "product" && chosen.length === 0) {
       setProductError(true);
       document.getElementById("contact-products")?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
-    // CRM hook-up goes here: send the form (name, email, practice, topic, the chosen products
-    // with their types, message) to the CRM. For now only the send-off animation runs.
-    const named = chosen.filter((p) => p.id !== "general").map((p) => p.label);
-    const btn = (e.nativeEvent as SubmitEvent).submitter?.getBoundingClientRect();
-    setSent((prev) => ({
-      key: (prev?.key ?? 0) + 1,
-      from: btn ? { x: btn.left + btn.width / 2, y: btn.top + btn.height / 2 } : null,
-      summary: named.length ? named.join(" · ") : topic,
-    }));
-    // a fresh form for the next inquiry
+    const products = chosen.filter(({ id }) => id !== "general").map(({ label }) => t(label));
+    const topicLabel = inquiryTopics.find(({ id }) => id === topic)!.label;
+    const button = (e.nativeEvent as SubmitEvent).submitter?.getBoundingClientRect();
+    // Simulate submission locally until email delivery is connected.
+    setSent({
+      from: button ? { x: button.left + button.width / 2, y: button.top + button.height / 2 } : null,
+      summary: products.length ? products.join(" · ") : t(topicLabel),
+    });
     e.currentTarget.reset();
     setProductIds([]);
     setTypes({});
@@ -551,21 +544,32 @@ export function ContactPage() {
           <Reveal>
             <p className="company-kicker">{t("Contact us")}</p>
             <h1 className="company-title">
-              {t("Here to help")}
-              <br />
-              {t("your practice move forward.")}
+              {t("Contact AirGuard Health")}
             </h1>
-            <div className="mt-10 space-y-7">
+            <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
+              {t("Ask about product compatibility and quotes, get help with an order, or discuss a wholesale partnership.")}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a href="tel:+18774123405" className="company-button min-h-11">
+                <Phone size={17} aria-hidden="true" />
+                {t("Call AirGuard")}
+              </a>
+              <a href={`mailto:${inquiryEmail}`} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-navy hover:border-brand-400">
+                <Mail size={17} aria-hidden="true" />
+                {t("Email AirGuard")}
+              </a>
+            </div>
+            <div className="mt-8 space-y-7">
               <div className="company-contact-row">
                 <Mail />
                 <div>
                   <p>{t("Email our team")}</p>
-                  <a href="mailto:info@airguardhealth.com" dir="ltr">info@airguardhealth.com</a>
+                  <a href={`mailto:${inquiryEmail}`} dir="ltr">{inquiryEmail}</a>
                 </div>
                 <button
                   onClick={copyEmail}
                   aria-label={t("Copy email address")}
-                  className="ml-auto cursor-pointer rounded-lg p-2 hover:bg-slate-200"
+                  className="ml-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10"
                 >
                   {copied ? <Check size={18} /> : <Copy size={18} />}
                 </button>
@@ -576,14 +580,6 @@ export function ContactPage() {
                   <p>{t("Give us a call")}</p>
                   <a href="tel:+18774123405" dir="ltr">(877) 412-3405</a>
                 </div>
-                <a
-                  href="tel:+18774123405"
-                  aria-label="Let’s talk: call (877) 412-3405"
-                  className="ml-auto inline-flex shrink-0 items-center gap-2 self-center rounded-full bg-[#172236] px-4 py-2 text-sm font-medium !text-white !no-underline transition-colors hover:bg-[#2b3f63]"
-                >
-                  {t("Let’s talk")}
-                  <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />
-                </a>
               </div>
               <div className="company-contact-row">
                 <MapPin />
@@ -616,35 +612,37 @@ export function ContactPage() {
 
           <Reveal className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-[0_20px_70px_#17223608] md:p-10">
             <form id="contact-form" onSubmit={submitInquiry} className="company-form scroll-mt-28">
-              <h3 className="text-2xl text-[#172236]">{t("Let’s start with you.")}</h3>
+              <h2 className="text-2xl font-medium text-navy">{t("Send an AirGuard inquiry")}</h2>
               <p className="mt-3 text-sm leading-6 text-slate-500">
-                {t("Tell us what you have in mind and our team will get back to you.")}
+                {t("Choose an inquiry type and tell us how we can help.")}
               </p>
               <fieldset className="my-7">
-                <legend className="mb-3 text-sm">{t("I’m interested in")}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    "Dentistry & Product questions",
-                    "Purchase inquiry for clinic",
-                    "General practice questions",
-                  ].map((tp) => (
+                <legend className="mb-3 text-sm">{t("Inquiry type")}</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {inquiryTopics.map(({ id, label, description }) => (
                     <label
-                      key={tp}
-                      className={`cursor-pointer rounded-full border px-4 py-2 text-xs transition-colors ${
-                        topic === tp
-                          ? "border-[#4067b1] bg-[#eef3fb] text-[#2b3f63]"
-                          : "border-slate-200 text-slate-500"
+                      key={id}
+                      className={`cursor-pointer rounded-xl border p-3 transition-colors ${
+                        topic === id
+                          ? "border-brand-500 bg-brand-50 dark:bg-brand-500/15"
+                          : "border-border hover:border-brand-400"
                       }`}
                     >
                       <input
                         className="sr-only"
                         type="radio"
                         name="topic"
-                        value={tp}
-                        checked={topic === tp}
-                        onChange={() => setTopic(tp)}
+                        value={id}
+                        checked={topic === id}
+                        aria-describedby={`inquiry-topic-${id}`}
+                        onChange={() => {
+                          setTopic(id);
+                          setProductError(false);
+                          setStatus("");
+                        }}
                       />
-                      {t(tp)}
+                      <span className="block font-medium text-navy">{t(label)}</span>
+                      <span id={`inquiry-topic-${id}`} className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t(description)}</span>
                     </label>
                   ))}
                 </div>
@@ -677,7 +675,7 @@ export function ContactPage() {
               {/* Products (any number), then the types within each chosen product (any number) */}
               <div id="contact-products" className="mt-5">
                 <p id="contact-products-label" className="text-[13px] text-[#425865] dark:text-[#c5d2ea]">
-                  {t("Products")} <span className="text-[#7a8f99]">{t("· choose all that apply")}</span>
+                  {t("Products")} <span className="text-[#7a8f99]">{t(topic === "product" ? "· choose all that apply" : "(optional)")}</span>
                 </p>
                 <div role="group" aria-labelledby="contact-products-label" className="mt-2.5 flex flex-wrap gap-2">
                   {contactProducts.map((p) => (
@@ -718,7 +716,7 @@ export function ContactPage() {
                 {t("How can we help?")}
                 <textarea name="message" rows={5} required maxLength={3000} />
               </label>
-              <button className="company-button mt-6" type="submit">
+              <button className="company-button mt-6 min-h-11 !w-full justify-center sm:!w-fit" type="submit">
                 {t("Send Inquiry")}
                 <ArrowUpRight size={17} />
               </button>
@@ -731,13 +729,7 @@ export function ContactPage() {
       </section>
       <Associates />
       {sent && (
-      <EnvelopeFlight
-        key={sent.key}
-        from={sent.from}
-        reduce={reduceMotion}
-        summary={sent.summary}
-        onClose={() => setSent(null)}
-      />
+        <EnvelopeFlight from={sent.from} reduce={reduceMotion} summary={sent.summary} onClose={() => setSent(null)} />
       )}
     </>
   );

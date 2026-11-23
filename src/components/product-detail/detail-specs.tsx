@@ -4,7 +4,8 @@ import Image from "next/image";
 import { motion } from "motion/react";
 import { modelById, type ModelId } from "@/data/airguard-models";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
-import { type } from "@/components/products/type";
+import { productLayout, type } from "@/components/products/type";
+import { cn } from "@/lib/utils";
 import { EASE } from "@/lib/motion";
 
 
@@ -27,7 +28,7 @@ export function DetailSpecs({ id }: { id: ModelId }) {
   const places = m.drawing.length === 3 ? [PLACES.bottom, PLACES.depth, PLACES.right] : [PLACES.bottom, PLACES.right];
 
   return (
-    <section id="specs" aria-labelledby="specs-title" className="bg-background py-20 md:py-28">
+    <section id="specs" aria-labelledby="specs-title" className={cn(productLayout.section, "bg-background")}>
       <div className="mx-auto max-w-[1400px] px-5 md:px-10 xl:px-[4vw]">
         <p className={type.eyebrow}>{m.name}</p>
         <h2 id="specs-title" className={`mt-3 ${type.h2}`}>
@@ -37,7 +38,7 @@ export function DetailSpecs({ id }: { id: ModelId }) {
         <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-14">
           {/* drawing */}
           <figure className="relative">
-            <div className="relative aspect-[16/11] overflow-hidden rounded-3xl border border-border bg-card [background-image:linear-gradient(color-mix(in_srgb,var(--brand-500)_7%,transparent)_1px,transparent_1px),linear-gradient(90deg,color-mix(in_srgb,var(--brand-500)_7%,transparent)_1px,transparent_1px)] [background-size:28px_28px]">
+            <div className={cn(productLayout.card, "relative aspect-[16/11] overflow-hidden [background-image:linear-gradient(color-mix(in_srgb,var(--brand-500)_7%,transparent)_1px,transparent_1px),linear-gradient(90deg,color-mix(in_srgb,var(--brand-500)_7%,transparent)_1px,transparent_1px)] [background-size:28px_28px]")}>
               <motion.div
                 initial={reduce ? false : { opacity: 0, scale: 0.94 }}
                 whileInView={{ opacity: 1, scale: 1 }}
@@ -94,7 +95,9 @@ export function DetailSpecs({ id }: { id: ModelId }) {
                 );
               })}
             </div>
-            <figcaption className="mt-3 text-xs text-muted-foreground">Dimensions from the 2021 AirGuard specification sheets.</figcaption>
+            <figcaption className="mt-3 text-sm text-muted-foreground">
+              Measurements based on AirGuard product documentation.
+            </figcaption>
           </figure>
 
           {/* list */}

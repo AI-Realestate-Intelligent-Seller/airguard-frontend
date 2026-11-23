@@ -8,6 +8,7 @@ import { Hand, MessageSquareText, Minus, MousePointer2, Plus } from "lucide-reac
 import { Section } from "@/components/layout/section";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
 import { EASE } from "@/lib/motion";
+import { useRevealOpen } from "@/components/motion/liquid-reveal";
 
 /*
  * King Hydrogen Aurora up close, the first wellness section after AirGuard XP, built like it: the
@@ -123,6 +124,10 @@ const EDITIONS: {
   },
 ];
 
+/** The Aurora scene's chunk, fetched once the page is idle so the model is built before the drop lands. */
+let auroraScene: Promise<typeof import("@/components/three/aurora-scene")> | null = null;
+const loadAuroraScene = () => (auroraScene ??= import("@/components/three/aurora-scene"));
+
 export function Aurora3D() {
   const reduceMotion = useReducedMotion();
   const [editionId, setEditionId] = useState<EditionId>("aurora");
@@ -144,7 +149,29 @@ export function Aurora3D() {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  // three.js loads only in the browser, once the section is near.
+  // Fetch the scene in the background once the page has settled, so it is ready well before the
+  // Genesis drop falls in (the section opens the moment the drop lands).
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1600));
+    const cancelIdle = window.cancelIdleCallback ?? window.clearTimeout;
+    let handle = 0;
+    const start = () =>
+      (handle = idle(
+        () =>
+          loadAuroraScene().catch(() => {
+            auroraScene = null; // try again when the section comes near
+          }),
+        { timeout: 5000 }
+      ) as number);
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      window.removeEventListener("load", start);
+      if (handle) cancelIdle(handle);
+    };
+  }, []);
+
+  // three.js runs only in the browser; the model mounts while the section is still a few screens away.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -155,7 +182,7 @@ export function Aurora3D() {
         if (!e.isIntersecting || cleanup) return;
         io.disconnect();
         try {
-          const { mountAurora } = await import("@/components/three/aurora-scene");
+          const { mountAurora } = await loadAuroraScene();
           if (cancelled) return;
           cleanup = mountAurora(stage, {
             getLabel: (id) => labelRefs.current[id] ?? null,
@@ -171,7 +198,7 @@ export function Aurora3D() {
           setFailed(true);
         }
       },
-      { rootMargin: "100% 0px" }
+      { rootMargin: "250% 0px" }
     );
     io.observe(stage);
     return () => {
@@ -182,21 +209,29 @@ export function Aurora3D() {
     };
   }, [reduceMotion, editionId]);
 
-  const rise = (delay = 0) =>
-    reduceMotion
-      ? { initial: { opacity: 0 }, whileInView: { opacity: 1 }, transition: { duration: 0.4, delay } }
-      : {
-          initial: { opacity: 0, y: 32 },
-          whileInView: { opacity: 1, y: 0 },
-          transition: { duration: 0.9, delay, ease: EASE },
-        };
+  // The entrance waits for the section to open (it opens like water where the Genesis drop
+  // lands): the model rises out of the splash, then the words follow, one line after another.
+  const open = useRevealOpen();
+  const copyList = { hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.25 } } };
+  const item = reduceMotion
+    ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.4 } } }
+    : {
+        hidden: { opacity: 0, y: 22, filter: "blur(6px)" },
+        show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.8, ease: EASE } },
+      };
+  const modelIn = reduceMotion
+    ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.4 } } }
+    : {
+        hidden: { opacity: 0, scale: 0.84, y: 48, filter: "blur(10px)" },
+        show: { opacity: 1, scale: 1, y: 0, filter: "blur(0px)", transition: { duration: 1.2, ease: EASE } },
+      };
 
   return (
     <Section
       id="aurora-3d"
       theme="light"
       aria-labelledby="aurora-3d-title"
-      className="relative z-30 overflow-hidden bg-[radial-gradient(90%_70%_at_70%_45%,#ffffff_0%,#eef2f9_55%,#e2e9f5_100%)] py-16 md:py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-12 dark:bg-[radial-gradient(70%_60%_at_68%_48%,#1b2333_0%,#0d1119_55%,#06080c_100%)] dark:text-white"
+      className="relative z-30 overflow-hidden [background:var(--home-surface)] py-16 md:py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-12 dark:text-white"
     >
       {/* Dark mode: studio mist and the blue glow the jar throws, as in the product film. Light mode: just the glow. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -207,20 +242,20 @@ export function Aurora3D() {
 
       <div className="relative mx-auto grid w-full max-w-[1400px] items-center gap-8 px-5 md:px-10 [@media(min-width:1024px)_and_(min-aspect-ratio:1/1)]:grid-cols-[minmax(0,0.75fr)_minmax(0,1.5fr)] lg:gap-2 lg:pt-[72px]">
         {/* ── Copy ── */}
-        <motion.div {...rise(0)} viewport={{ once: true, amount: 0.4 }} className="relative z-10 max-w-md">
-          <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.3em] text-brand-500 dark:text-[#6f9bff]">
+        <motion.div initial="hidden" animate={open ? "show" : "hidden"} variants={copyList} className="relative z-10 max-w-md">
+          <motion.p variants={item} className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.3em] text-brand-500 dark:text-[#6f9bff]">
             King Hydrogen, up close
             <span aria-hidden="true" className="h-px w-12 bg-brand-500/60 dark:bg-[#6f9bff]/60" />
-          </p>
-          <h2 id="aurora-3d-title" className="mt-4 text-4xl font-medium leading-[1.05] tracking-tight text-navy md:text-5xl dark:text-white">
-            A closer look at the <span className="font-bold text-brand-500 dark:text-[#6f9bff]">{edition.short}</span>
-          </h2>
-          <p className="mt-5 text-base leading-[1.75] text-navy/70 dark:text-white/70">
-            {edition.copy} Turn it round and find each part.
-          </p>
+          </motion.p>
+          <motion.h2 variants={item} id="aurora-3d-title" className="mt-4 text-4xl font-medium leading-[1.05] tracking-tight text-navy md:text-5xl dark:text-white">
+            King Hydrogen <span className="font-bold text-brand-500 dark:text-[#6f9bff]">{edition.short}</span>
+          </motion.h2>
+          <motion.p variants={item} className="mt-5 text-base leading-[1.75] text-navy/70 dark:text-white/70">
+            {edition.copy}
+          </motion.p>
 
           {/* Editions: one cabinet, four finishes */}
-          <div role="tablist" aria-label="King Hydrogen editions" className="mt-6 flex flex-wrap gap-1.5">
+          <motion.div variants={item} role="tablist" aria-label="King Hydrogen editions" className="mt-6 flex flex-wrap gap-1.5">
             {EDITIONS.map((e) => (
               <button
                 key={e.id}
@@ -234,16 +269,17 @@ export function Aurora3D() {
                 {e.short}
               </button>
             ))}
-          </div>
-          <p className="mt-2 text-xs text-navy/55 dark:text-white/55">{edition.name} · {edition.note}</p>
-          <dl className="mt-7 divide-y divide-navy/10 border-y border-navy/10 dark:divide-white/10 dark:border-white/10">
+          </motion.div>
+          <motion.p variants={item} className="mt-2 text-xs text-navy/55 dark:text-white/55">{edition.name} · {edition.note}</motion.p>
+          <motion.dl variants={item} className="mt-7 divide-y divide-navy/10 border-y border-navy/10 dark:divide-white/10 dark:border-white/10">
             {edition.highlights.map((h) => (
               <div key={h.k} className="flex items-baseline justify-between gap-4 py-3">
                 <dt className="text-sm font-semibold text-navy dark:text-white">{h.k}</dt>
                 <dd className="text-right text-sm text-navy/60 dark:text-white/60">{h.v}</dd>
               </div>
             ))}
-          </dl>
+          </motion.dl>
+          <motion.div variants={item}>
           <Link
             href={`/contact?product=king-hydrogen&type=${encodeURIComponent(edition.name)}`}
             data-cta="primary"
@@ -252,12 +288,14 @@ export function Aurora3D() {
             <MessageSquareText className="size-4" aria-hidden="true" />
             Enquire about the {edition.short}
           </Link>
+          </motion.div>
         </motion.div>
 
         {/* ── The model, with every part labelled ── */}
         <motion.div
-          {...rise(0.12)}
-          viewport={{ once: true, amount: 0.25 }}
+          initial="hidden"
+          animate={open ? "show" : "hidden"}
+          variants={modelIn}
           className="relative h-[min(62svh,110vw)] min-h-[340px] sm:h-[62svh] sm:min-h-[380px] lg:h-[min(80svh,780px)]"
         >
           <div

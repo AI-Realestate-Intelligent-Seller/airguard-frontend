@@ -21,12 +21,13 @@ import productCh from "../../public/images/site/airguard/product-ch.webp";
 export type ModelId = "xp" | "mp" | "lt" | "ch";
 
 /** [D] Evidence Register, AirGuard entries, verbatim. */
-export type EvidenceId = "e-001" | "e-002" | "e-003";
-export const evidence: { id: EvidenceId; source: string; type: string; finding: string; supports: string; notProven: string; url: string }[] = [
+export type EvidenceId = "e-001" | "e-002" | "e-003" | "allison-2021" | "meethil-2021";
+export const evidence: { id: EvidenceId; source: string; type: string; kind: "documentation" | "literature"; finding: string; supports: string; notProven: string; url: string }[] = [
   {
     id: "e-001",
     source: "AirGuard Products / Technology pages",
     type: "Company product source",
+    kind: "documentation",
     finding: "Confirms four AirGuard SKUs and detailed XP/MP/LT/CH features",
     supports: "Portfolio architecture and observable/configuration features",
     notProven: "Independent clinical efficacy or quantified aerosol reduction",
@@ -36,6 +37,7 @@ export const evidence: { id: EvidenceId; source: string; type: string; finding: 
     id: "e-002",
     source: "AirGuard FAQ",
     type: "Company support source",
+    kind: "documentation",
     finding: "Clarifies current vs future connectivity and image-transfer capabilities",
     supports: "USB transfer current; Bluetooth/Wi-Fi future/considered",
     notProven: "Current Bluetooth/Wi-Fi integration",
@@ -45,10 +47,31 @@ export const evidence: { id: EvidenceId; source: string; type: string; finding: 
     id: "e-003",
     source: "Harrel & Molinari, Aerosols and splatter in dentistry",
     type: "Peer-reviewed review",
-    finding: "Dental procedures generate aerosol/splatter; layered controls including HVE discussed",
+    kind: "literature",
+    finding: "The review describes how dental instruments generate aerosols and splatter and discusses high-volume evacuation alongside routine barriers.",
     supports: "Problem evidence and category rationale",
     notProven: "AirGuard-specific efficacy",
-    url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7093851/",
+    url: "https://pubmed.ncbi.nlm.nih.gov/15127864/",
+  },
+  {
+    id: "allison-2021",
+    source: "Allison et al. · Evaluating aerosol and splatter following dental procedures",
+    type: "Peer-reviewed laboratory study · 2021",
+    kind: "literature",
+    finding: "Researchers used fluorescent dye and a dental mannequin to measure where spray settled during three simulated dental procedures.",
+    supports: "How spray distribution varied by procedure and suction setup in the experiment.",
+    notProven: "Performance of AirGuard products or infection outcomes in patients.",
+    url: "https://pubmed.ncbi.nlm.nih.gov/32966633/",
+  },
+  {
+    id: "meethil-2021",
+    source: "Meethil et al. · Sources of microorganisms in dental aerosols",
+    type: "Peer-reviewed clinical study · 2021",
+    kind: "literature",
+    finding: "Researchers traced much of the microbial material in collected condensate to the water used by dental instruments under the study conditions.",
+    supports: "Why the source of collected aerosol material matters when interpreting dental aerosol studies.",
+    notProven: "Performance of AirGuard products or transmission risk across other clinical settings.",
+    url: "https://pubmed.ncbi.nlm.nih.gov/33977764/",
   },
 ];
 
@@ -61,7 +84,7 @@ export type AirGuardModel = {
   name: string;
   /** [D] SKU Map "Current Role". */
   role: string;
-  /** [W] the model page's opening sentence. */
+  /** Product value statement based on the official model page. */
   value: string;
   /** Each links to its evidence. */
   features: Feature[];
@@ -81,6 +104,8 @@ export type AirGuardModel = {
 
 /** Until an online store exists, "Shop now" leads to the purchase enquiry. One place to change it. */
 export const shopHref = "/contact";
+export const modelQuoteHref = (name: string) =>
+  `/contact?product=airguard&type=${encodeURIComponent(name)}#contact-form`;
 
 const cleaning = "All AirGuard™ units can be cleaned with a disinfectant such as Cavi-Wipes. Soft lint-free cotton or microfiber cloth recommended."; // [F]
 const colours = "Warm White (2700K), Cool White (6500K), Amber (2200K), Blue (470nm)"; // [W]
@@ -92,14 +117,14 @@ export const airguardModels: AirGuardModel[] = [
     code: "XP",
     name: "AirGuard XP",
     role: "Flagship model", // [D]
-    value: "AirGuard™ XP is the most technologically advanced aerosol guard.", // [W]
+    value: "AirGuard XP combines a chairside aerosol shield with built-in lighting, magnification, and an HD camera. Its attachment cuff connects to a compatible extra-oral suction system.", // [W]
     features: [
       f("Integrated HD camera"), // [D] A-002
-      f("Integrated magnification for enhanced visualization"), // [D] A-003
+      f("Built-in magnification"), // [D] A-003
       f("Integrated adjustable procedure lighting"), // [D] A-004
       f("Integrated high-definition screen"), // [D] Comparison
-      f("Extra-oral suction"), // [W]
-      f("Files can be downloaded to a USB thumb drive", "e-002"), // [F]
+      f("Attachment cuff for extra-oral suction"), // [W]
+      f("USB image export", "e-002"), // [F]
     ],
     price: null,
     specs: [
@@ -109,15 +134,15 @@ export const airguardModels: AirGuardModel[] = [
       { label: "Camera", value: "13.0 MP color camera · autofocus (VCM driven) · Full HD (1080p) 60 fps" }, // [T]
       { label: "Interface", value: "10.1” LED display · Quad HD 2560 x 1600 IPS · capacitive USB touch screen" }, // [T]
       { label: "Image transfer", value: "USB thumb drive" }, // [F]
-      { label: "Adjustable", value: "Stay in a neutral working position" }, // [W]
+      { label: "Adjustment", value: "Raise, lower, or angle the guard using the positioning handle" }, // [T]
       { label: "Cleaning", value: cleaning },
       { label: "What's included", value: "One AirGuard™ XP unit with integrated camera, lighting, and attachment cuff" }, // [W]
     ],
-    research: ["e-001", "e-002", "e-003"],
+    research: ["e-001", "e-002", "e-003", "allison-2021", "meethil-2021"],
     anatomy: [
       { part: "shield", name: "Barrier", line: "Designed to act as a physical barrier and help direct aerosol/splatter toward suction." }, // [D] A-008
-      { part: "suction", name: "Extra-oral suction", line: "Move contaminated air away from you and the patient." }, // [W]
-      { part: "lighting", name: "LED side strips", line: "Multi-colored integrated lighting illuminates the entire mouth." }, // [W]
+      { part: "suction", name: "Extra-oral suction", line: "The suction connection sits above the patient." }, // [W]
+      { part: "lighting", name: "LED side strips", line: "Integrated LED strips provide four lighting color options." }, // [W]
       { part: "precision", name: "Four corner spotlights", line: "Four corner spotlights deliver precision lighting." }, // [W]
       { part: "magnification", name: "Magnification", line: "The high-resolution interface allows for intra-oral and extra-oral magnification." }, // [W]
       { part: "camera", name: "High-definition camera", line: "Take intra-oral and extra-oral photos in one simple step." }, // [W]
@@ -128,7 +153,7 @@ export const airguardModels: AirGuardModel[] = [
       { label: "Depth", value: "15.87 in" },
       { label: "Height", value: "7 in" },
     ],
-    bestFor: "Tech-forward practices, DSOs, dental schools, visualization/documentation workflows", // [D]
+    bestFor: "Practices and dental schools that need chairside magnification and image capture.", // [D]
     image: productXp,
   },
   {
@@ -136,13 +161,13 @@ export const airguardModels: AirGuardModel[] = [
     code: "MP",
     name: "AirGuard MP",
     role: "Integrated model", // [D]
-    value: "The portable AirGuard™ MP is equipped with an adjustable guard, extra-oral suction and integrated lighting.", // [W]
+    value: "AirGuard MP pairs an adjustable chairside shield and built-in LED lighting with a connection for extra-oral suction.", // [W]
     features: [
       f("LED side strips + four corner spotlights"), // [D] Comparison
       f("Warm white, cool white, amber and blue"), // [W]
-      f("All the LED lights are dimmable", "e-002"), // [F]
+      f("Dimmable LED lighting", "e-002"), // [F]
       f("Easy-to-clean polycarbonate guard"), // [W]
-      f("Extra-oral suction"), // [W]
+      f("Attachment cuff for extra-oral suction"), // [W]
     ],
     price: null,
     specs: [
@@ -150,24 +175,24 @@ export const airguardModels: AirGuardModel[] = [
       { label: "Positioning", value: "Sits approximately 12” above the patient" }, // [W]
       { label: "Lighting", value: `LED side strips + four corner spotlights. ${colours}. Dimmable.` }, // [W] [F]
       { label: "Guard", value: "Easy-to-clean polycarbonate guard" }, // [W]
-      { label: "Ergonomic", value: "Height adjusts and easily rotates when attached to a suction unit" }, // [W]
+      { label: "Adjustment", value: "Adjusts in height and rotates when attached to a suction unit" }, // [W]
       { label: "Cleaning", value: cleaning },
       { label: "What's included", value: "One AirGuard™ MP guard with integrated lighting and attachment cuff" }, // [W]
     ],
-    research: ["e-001", "e-002", "e-003"],
+    research: ["e-001", "e-002", "e-003", "allison-2021", "meethil-2021"],
     anatomy: [
       { part: "shield", name: "Barrier", line: "Designed to act as a physical barrier and help direct aerosol/splatter toward suction." }, // [D] A-008
-      { part: "suction", name: "Extra-oral suction", line: "Extra-oral suction pulls contaminated air away from you and the patient." }, // [W]
+      { part: "suction", name: "Suction connection", line: "The attachment cuff connects the guard to a compatible suction hose." }, // [W]
       { part: "lighting", name: "LED side strips", line: "Integrated lighting offers multiple color options: warm white, cool white, amber and blue." }, // [W]
       { part: "precision", name: "Four corner spotlights", line: "Four corner spotlights provide precision lighting." }, // [W]
-      { part: "handle", name: "Ergonomic handle", line: "Raise, lower or angle the guard for personal preference to keep your posture in a neutral position." }, // [T]
+      { part: "handle", name: "Positioning handle", line: "Use the handle to raise, lower or angle the guard." }, // [T]
     ],
     drawing: [
       { label: "Width", value: "26.66 in" },
       { label: "Depth", value: "15.87 in" },
       { label: "Height", value: "7 in" },
     ],
-    bestFor: "Practice wanting integrated suction + lighting without camera/magnification", // [D]
+    bestFor: "Dental practices that need a suction-connected guard with built-in lighting.", // [D]
     image: productMp,
   },
   {
@@ -175,9 +200,9 @@ export const airguardModels: AirGuardModel[] = [
     code: "LT",
     name: "AirGuard LT",
     role: "Shield / existing-suction model", // [D]
-    value: "AirGuard™ LT is our reusable, recyclable shield for those who already use an extra-oral suction unit.", // [W]
+    value: "AirGuard LT is a reusable curved shield for practices that already use an extra-oral suction unit.", // [W]
     features: [
-      f("Easily slides onto most oral suction support systems"), // [W]
+      f("Slides onto compatible extra-oral suction systems"), // [W]
       f("Made from recyclable PETG plastic"), // [W]
       f("Reusable"), // [W]
       f("Up to 12” of space between the patient and provider"), // [W]
@@ -185,25 +210,25 @@ export const airguardModels: AirGuardModel[] = [
     price: null,
     specs: [
       { label: "Dimensions", value: "24.4 × 13.5 × 7.25 in" }, // [D]
-      { label: "Mounting", value: "Easily slides onto most oral suction support systems. A zip tie connects around the vacuum for added support and stability." }, // [W]
+      { label: "Mounting", value: "Slides onto a compatible suction system and secures with the included zip tie." }, // [W]
       { label: "Positioning", value: "Up to 12” of space between the patient and provider" }, // [W]
       { label: "Material", value: "Made from recyclable PETG plastic · reusable" }, // [W]
       { label: "Ergonomic", value: "Height and rotation are adjustable when attached to suction unit" }, // [W]
       { label: "Cleaning", value: cleaning },
       { label: "What's included", value: "One AirGuard™ LT Shield · One White Zip Tie" }, // [W]
     ],
-    research: ["e-001", "e-003"],
+    research: ["e-001", "e-003", "allison-2021", "meethil-2021"],
     anatomy: [
       { part: "shield", name: "Curved barrier", line: "Up to 12” of space between the patient and provider." }, // [W]
       { part: "band", name: "Shield", line: "Made from recyclable PETG plastic. Reusable." }, // [W]
-      { part: "suction", name: "Suction attachment", line: "Easily slides onto most oral suction support systems." }, // [W]
+      { part: "suction", name: "Suction attachment", line: "The shield slides onto a compatible extra-oral suction system." }, // [W]
     ],
     drawing: [
       { label: "Width", value: "24.4 in" },
       { label: "Depth", value: "13.5 in" },
       { label: "Height", value: "7.25 in" },
     ],
-    bestFor: "Practice already owning extra-oral suction and needing a broad guard", // [D]
+    bestFor: "Dental practices adding a wide shield to an existing extra-oral suction setup.", // [D]
     image: productLt,
   },
   {
@@ -211,10 +236,10 @@ export const airguardModels: AirGuardModel[] = [
     code: "CH",
     name: "AirGuard CH",
     role: "Chair/furniture-mount model", // [D]
-    value: "The AirGuard™ CH is designed to be used in all kinds of clinical environments and spaces.", // [W]
+    value: "AirGuard CH is a reusable chairside shield with a flexible arm and a clamp for compatible dental chairs or work surfaces.", // [W]
     features: [
-      f("Freedom of mounting to any furniture"), // [W]
-      f("Flexible arm allows desired positioning"), // [D] Comparison
+      f("Adjustable clamp for compatible surfaces"), // [W]
+      f("Flexible arm for positioning the shield"), // [D] Comparison
       f("Scratch-resistant high-impact plastic shield"), // [W]
       f("Reusable"), // [W]
     ],
@@ -227,17 +252,17 @@ export const airguardModels: AirGuardModel[] = [
       { label: "Cleaning", value: cleaning },
       { label: "What's included", value: "CH shield, flexible arm/clamp, two fixtures (inner and outer)" }, // [D] spec sheet
     ],
-    research: ["e-001", "e-003"],
+    research: ["e-001", "e-003", "allison-2021", "meethil-2021"],
     anatomy: [
       { part: "shield", name: "Shield", line: "Clinical aerosol shield with flexible mounting options." }, // [D] A-007
-      { part: "arm", name: "Flexible arm", line: "The flexible arm allows you to place it in any desired position." }, // [W]
-      { part: "clamp", name: "Clamp", line: "The clamp can adjust to various different objects with different thicknesses." }, // [W]
+      { part: "arm", name: "Flexible arm", line: "The arm bends to position the shield above the working area." }, // [W]
+      { part: "clamp", name: "Clamp", line: "The clamp fits compatible mounting surfaces from 1/4 to 1 1/4 inches thick." }, // [W]
     ],
     drawing: [
       { label: "Arm", value: "36 in" },
       { label: "Clamp", value: "1/4–1 1/4 in" },
     ],
-    bestFor: "Practice wanting a simple chair/furniture-mounted physical barrier", // [D]
+    bestFor: "Dental practices that need a physical barrier mounted to a chair or nearby surface.", // [D]
     image: productCh,
   },
 ];
@@ -306,13 +331,15 @@ export const fitQuestions = {
 
 /** [F] airguardhealth.com/faqs, verbatim (warranty left out until confirmed); loupes answer is [D] A-009. */
 export const faqs: { q: string; a: string }[] = [
+  { q: "Which AirGuard models connect to extra-oral suction?", a: "XP and MP use a cuff to connect to a compatible suction unit. LT is a reusable shield for practices with a compatible extra-oral suction system. CH uses a clamp and flexible arm for mounting." },
+  { q: "What is the difference between AirGuard XP and MP?", a: "Both models have integrated lighting and connect to compatible extra-oral suction. XP also includes magnification, an HD camera, and a display." },
   { q: "What should I clean the guards with?", a: "All AirGuard™ units can be cleaned with a disinfectant such as Cavi-Wipes. We recommend using a soft cloth such as lint-free cotton or microfiber to reduce haze." },
   { q: "Can I move the units from one operatory to another?", a: "All AirGuard™ units can be moved; however, we recommend you purchase an AirGuard™ LT for each suction unit." },
   { q: "Is the integrated lighting movable or dimmable?", a: "All the LED lights are dimmable and the guard can be adjusted to direct the lighting to the proper position." },
-  { q: "Do I have to download images to my network or are they automatically linked to the patient file?", a: "Files can be downloaded to a USB thumb drive to be transferred from the unit. Wi-Fi and Bluetooth integrations for easy transfer of files are being considered for future designs." },
-  { q: "Is the high-def camera and magnification Bluetooth capable?", a: "AirGuard™ models are not Bluetooth compatible. This capability is being considered for future designs." },
-  { q: "Is AirGuard™ LT shipped assembled?", a: "The AirGuard™ LT is shipped unassembled. It takes only minutes to easily fold perforated edges together." },
-  { q: "Does the XP replace loupes?", a: "Alternative visualization option to complement or reduce reliance on traditional loupes." },
+  { q: "How do I transfer images from AirGuard XP?", a: "Export images from the XP to a USB thumb drive. Transfers use USB, and patient files are managed separately." },
+  { q: "Does AirGuard XP support Bluetooth image transfer?", a: "AirGuard XP uses a USB thumb drive for image transfer." },
+  { q: "Is AirGuard™ LT shipped assembled?", a: "AirGuard LT ships unassembled. Assemble the shield by folding along the perforated edges." },
+  { q: "How does magnification work on AirGuard XP?", a: "Use the built-in display to zoom in on the working area and review captured images." },
   { q: "How do I order?", a: "To place an order, please call 877-412-3405." },
 ];
 

@@ -88,34 +88,28 @@ function TrustCard({ logo }: { logo: (typeof logos)[number] }) {
 export function GetInTouch() {
   const paused = false;
   return (
-    // Set over the team photo (formerly the "Designed to Protect You" band), under a light navy tint.
-    <Section id="contact" theme="dark" className="relative isolate overflow-hidden py-20 md:py-28">
-      <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
-        <Image src={teamPhoto} alt="" fill sizes="100vw" className="animate-slow-zoom object-cover object-top" />
-        <div className="absolute inset-0 bg-[#172236]/25" />
-      </div>
+    // A clean panel on the home page's one surface: the words and button beside the team photo.
+    <Section id="contact" theme="white" className="relative overflow-hidden py-20 [background:var(--home-bg)] md:py-28">
       <Container>
         <Reveal blur>
-          <div className="mx-auto max-w-xl text-center [text-shadow:0_2px_18px_rgba(10,16,30,0.6)]">
-            <h2 className="text-3xl md:text-5xl font-medium leading-tight text-white">
-              Get in touch
-            </h2>
-            <p className="mt-4 text-base font-light leading-[1.8] text-white/90">
-              Our team is excited to help you select the right AirGuard
-              product for your office. Reach out with any questions and
-              we&apos;ll get back to you as soon as possible.
-            </p>
-            <Link
-              href="/contact"
-              className={cn(buttonVariants({ size: "lg" }), "mt-6 px-6 text-base")}
-            >
-              Contact Us
-            </Link>
+          <div className="grid items-center gap-8 overflow-hidden rounded-[28px] border border-navy/10 bg-white/70 p-6 shadow-[0_24px_60px_-34px_rgba(23,34,54,0.4)] backdrop-blur-md md:grid-cols-[1fr_1.1fr] md:gap-12 md:p-10 lg:p-12">
+            <div className="text-center md:text-left">
+              <h2 className="text-3xl font-medium leading-tight text-navy md:text-5xl">Get in touch</h2>
+              <p className="mt-4 text-base leading-[1.8] text-navy/70">
+                Ask about product compatibility, pricing, orders, or wholesale partnerships.
+              </p>
+              <Link href="/contact#contact-form" className={cn(buttonVariants({ size: "lg" }), "mt-6 rounded-full px-6 text-base")}>
+                Contact Us
+              </Link>
+            </div>
+            <div className="relative aspect-[4/3] overflow-hidden rounded-[20px]">
+              <Image src={teamPhoto} alt="The AirGuard Health team" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover object-top" />
+            </div>
           </div>
         </Reveal>
 
         <Reveal delay={0.1}>
-          <p className="mt-20 text-center text-xs font-medium uppercase tracking-[0.2em] text-white/85 [text-shadow:0_1px_10px_rgba(10,16,30,0.6)]">
+          <p className="mt-16 text-center text-xs font-medium uppercase tracking-[0.2em] text-navy/60">
             Proud Associates With
           </p>
         </Reveal>

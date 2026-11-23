@@ -6,7 +6,10 @@ import { motion, useMotionValue, useScroll, useSpring, useTransform } from "moti
 import { ChevronRight } from "lucide-react";
 import { AddToCart } from "@/components/cart/add-to-cart";
 import { ModelStage } from "@/components/product-detail/model-stage";
-import { modelById, type ModelId } from "@/data/airguard-models";
+import { modelById, modelQuoteHref, type ModelId } from "@/data/airguard-models";
+import { type } from "@/components/products/type";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatUsd } from "@/lib/cart";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
 import { EASE } from "@/lib/motion";
@@ -20,7 +23,17 @@ import { EASE } from "@/lib/motion";
  * Shared by /products/[model] and /scientific-research/[model]: `crumb` adds a last breadcrumb
  * level (the model name then links back to its product page) and `next` is the scroll cue's target.
  */
-export function DetailHero({ id, crumb, next = "#anatomy" }: { id: ModelId; crumb?: string; next?: string }) {
+export function DetailHero({
+  id,
+  crumb,
+  next = "#anatomy",
+  sectionLinks,
+}: {
+  id: ModelId;
+  crumb?: string;
+  next?: string;
+  sectionLinks?: { href: string; label: string }[];
+}) {
   const m = modelById[id];
   const reduce = useMotionPreference();
   const ref = useRef<HTMLElement>(null);
@@ -140,22 +153,44 @@ export function DetailHero({ id, crumb, next = "#anatomy" }: { id: ModelId; crum
           transition={{ duration: 0.9, delay: 0.7, ease: EASE }}
           className="max-w-md lg:justify-self-end"
         >
-          <p className="text-[15px] leading-relaxed text-navy/70">{m.value}</p>
-          <div className="mt-6 flex items-baseline justify-between border-t border-navy/15 pt-4">
-            <span className="text-xs font-medium uppercase tracking-[0.08em] text-navy/50">Price</span>
-            <span className="text-xl font-medium tabular-nums">
-              {m.price === null ? <span className="text-sm font-normal text-navy/60">On request</span> : formatUsd(m.price)}
-            </span>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <AddToCart id={id} className="flex-1 shadow-[0_14px_34px_-14px_rgba(64,103,177,0.95)]" />
+          <p className={type.body}>{m.value}</p>
+          {/* the research page (crumb) is about the evidence, so it leaves out the price and purchase */}
+          {!crumb && (
+            <div className="mt-6 flex items-baseline justify-between border-t border-navy/15 pt-4">
+              <span className="text-xs font-medium uppercase tracking-[0.08em] text-navy/50">Price</span>
+              <span className="text-xl font-medium tabular-nums">
+                {m.price === null ? <span className="text-sm font-normal text-navy/60">On request</span> : formatUsd(m.price)}
+              </span>
+            </div>
+          )}
+          <div className={cn("flex flex-wrap gap-3", crumb ? "mt-6" : "mt-4")}>
+            {crumb ? (
+              <Link href={`/products/${id}`} className={cn(buttonVariants(), "h-12 flex-1 px-5")}>
+                View {m.name}
+              </Link>
+            ) : m.price === null ? (
+              <Link href={modelQuoteHref(m.name)} className={cn(buttonVariants(), "h-12 flex-1 px-5")}>
+                Request a quote
+              </Link>
+            ) : (
+              <AddToCart id={id} className="flex-1 shadow-[0_14px_34px_-14px_rgba(64,103,177,0.95)]" />
+            )}
             <Link
               href="/products#compare"
-              className="inline-flex h-12 items-center justify-center rounded-full border border-navy/20 px-6 text-sm font-medium text-navy hover:border-navy/50"
+              className={cn(buttonVariants({ variant: "outline" }), "h-12 px-5")}
             >
               Compare models
             </Link>
           </div>
+          {sectionLinks && (
+            <nav aria-label="Research sections" className="mt-3 flex flex-wrap gap-x-4">
+              {sectionLinks.map(({ href, label }) => (
+                <Link key={href} href={href} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-600 underline underline-offset-4 dark:text-brand-300">
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          )}
         </motion.div>
       </motion.div>
 

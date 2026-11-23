@@ -2,8 +2,9 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { motion, useMotionValueEvent, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
-import { Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { capabilities, ladderOrder, modelById, type ModelId } from "@/data/airguard-models";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
 import { Reveal } from "@/components/motion/reveal";
@@ -37,7 +38,7 @@ function Heading({ className }: { className?: string }) {
         The AirGuard range
       </p>
       <h2 className="mt-3 text-3xl font-medium tracking-tight text-navy md:text-4xl">
-        A four-model technology ladder.
+        Four AirGuard models for chairside use
       </h2>
     </div>
   );
@@ -166,10 +167,31 @@ function PinnedLadderScene() {
               <span className="font-medium uppercase tracking-[0.08em] text-navy">Best for · </span>
               {model.bestFor}
             </p>
+            {/* the model in view: its full specifications */}
+            <motion.div key={id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }}>
+              <SpecsLink id={id} className="mt-5 w-full" />
+            </motion.div>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** The way to a model's full specifications, beside the product as it is shown. */
+function SpecsLink({ id, className }: { id: ModelId; className?: string }) {
+  const m = modelById[id];
+  return (
+    <Link
+      href={`/products/${id}#specs`}
+      className={cn(
+        "group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-navy/15 bg-white/70 px-5 text-sm font-medium text-navy transition-colors hover:border-brand-500 hover:bg-brand-500 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-white/20 dark:bg-white/5 dark:text-white",
+        className
+      )}
+    >
+      View {m.name} specifications
+      <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -217,6 +239,7 @@ function StackedLadder() {
                       </li>
                     ))}
                 </ul>
+                <SpecsLink id={id} className="mt-5 w-full sm:w-auto" />
               </Reveal>
             </li>
           );

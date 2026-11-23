@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowRight, CalendarCheck, FileText, Phone, Plus, Ruler } from "lucide-react";
 import { faqs, salesPhone } from "@/data/airguard-models";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
@@ -97,10 +97,10 @@ export function FaqSection() {
       <div className="mx-auto grid max-w-[1400px] gap-10 px-5 md:px-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 xl:px-[4vw]">
         <Reveal blur className="lg:sticky lg:top-28 lg:self-start">
           <p className="text-xs font-medium uppercase tracking-[0.08em] text-brand-600 dark:text-brand-300">
-            FAQs
+            Product support
           </p>
           <h2 id="faq-title" className="mt-3 text-3xl font-medium tracking-tight text-navy md:text-4xl">
-            FAQs
+            AirGuard product FAQs
           </h2>
           <p className="mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">
             <a href={salesPhone.href} className="font-medium text-navy underline-offset-4 hover:underline">
@@ -132,21 +132,16 @@ export function FaqSection() {
                     </motion.span>
                   </button>
                 </h3>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      id={id}
-                      role="region"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={reduce ? { duration: 0 } : { duration: 0.45, ease: EASE }}
-                      className="overflow-hidden"
-                    >
-                      <p className="max-w-2xl pb-6 pr-14 text-base leading-relaxed text-muted-foreground">{f.a}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                <motion.div
+                  id={id}
+                  aria-hidden={!isOpen}
+                  initial={false}
+                  animate={{ height: isOpen ? "auto" : 0, opacity: isOpen ? 1 : 0 }}
+                  transition={reduce ? { duration: 0 } : { duration: 0.45, ease: EASE }}
+                  className="overflow-hidden"
+                >
+                  <p className="max-w-2xl pb-6 pr-14 text-base leading-relaxed text-muted-foreground">{f.a}</p>
+                </motion.div>
               </li>
             );
           })}
@@ -158,30 +153,30 @@ export function FaqSection() {
 
 /** The Phase 2 conversion flows for AirGuard. */
 const actions = [
-  { icon: FileText, title: "Request a quote", cta: "Get a quote" },
-  { icon: CalendarCheck, title: "Book a demo", cta: "Book a demo" },
-  { icon: Ruler, title: "Check compatibility", cta: "Check my fit" },
+  { icon: FileText, title: "Request a quote", cta: "Ask about pricing" },
+  { icon: CalendarCheck, title: "Book a demo", cta: "Ask about a demo" },
+  { icon: Ruler, title: "Check compatibility", cta: "Discuss your setup" },
 ];
 
 export function ProductsCta() {
   return (
-    <section aria-labelledby="cta-title" className="relative overflow-hidden bg-[#172236] py-20 text-white md:py-28 dark:bg-[#0c1424]">
-      <div aria-hidden="true" className="pointer-events-none absolute -left-40 bottom-[-30%] size-[620px] rounded-full bg-brand-500/30 blur-[130px]" />
+    <section aria-labelledby="cta-title" className="relative overflow-hidden py-20 text-navy [background:var(--home-bg)] md:py-28">
+      <div aria-hidden="true" className="pointer-events-none absolute -left-40 bottom-[-30%] size-[620px] rounded-full bg-brand-500/15 blur-[130px]" />
       <div className="relative mx-auto max-w-[1400px] px-5 md:px-10 xl:px-[4vw]">
         <h2 id="cta-title" className="max-w-3xl text-3xl font-medium tracking-tight md:text-5xl">
-          <WordReveal text="Ready to Purchase?" />
+          <WordReveal text="Talk to AirGuard Sales" />
         </h2>
         <ul className="mt-12 grid gap-4 md:grid-cols-3">
           {actions.map((a, i) => (
             <li key={a.title}>
               <Reveal delay={0.1 + i * 0.08} className="h-full">
                 <Link
-                  href="/contact"
-                  className="group flex h-full flex-col rounded-3xl border border-white/10 bg-white/[0.04] p-7 transition-[background-color,border-color,transform] duration-500 hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.08]"
+                  href="/contact?product=airguard#contact-form"
+                  className="group flex h-full flex-col rounded-3xl border border-navy/10 bg-white/70 p-7 shadow-[0_18px_40px_-30px_rgba(23,34,54,0.4)] transition-[background-color,border-color,transform] duration-500 hover:-translate-y-1 hover:border-brand-300 hover:bg-white"
                 >
-                  <a.icon className="size-6 text-brand-300" aria-hidden="true" />
+                  <a.icon className="size-6 text-brand-500" aria-hidden="true" />
                   <span className="mt-6 text-xl font-medium">{a.title}</span>
-                  <span className="mt-auto inline-flex items-center gap-2 pt-8 text-sm font-medium text-brand-200">
+                  <span className="mt-auto inline-flex items-center gap-2 pt-8 text-sm font-medium text-brand-500">
                     {a.cta}
                     <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
                   </span>
@@ -191,8 +186,8 @@ export function ProductsCta() {
           ))}
         </ul>
         <Reveal delay={0.3} className="mt-10">
-          <a href={salesPhone.href} className="inline-flex items-center gap-3 text-sm text-white/70 hover:text-white">
-            <span className="grid size-9 place-items-center rounded-full border border-white/20">
+          <a href={salesPhone.href} className="inline-flex items-center gap-3 text-sm text-navy/70 hover:text-brand-500">
+            <span className="grid size-9 place-items-center rounded-full border border-navy/15">
               <Phone className="size-4" aria-hidden="true" />
             </span>
             Call {salesPhone.label}

@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ModelSkeleton } from "@/components/three/model-skeleton";
+import Image from "next/image";
 import Link from "next/link";
+import xpPoster from "../../../public/images/site/airguard/product-xp-screen.webp";
 import { ArrowRight, Hand, MessageSquareText, Minus, MousePointer2, Plus } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { AddToCart } from "@/components/cart/add-to-cart";
@@ -50,6 +52,10 @@ const highlights = [
   { k: "Under-glass LEDs", v: "Light across the working area" },
 ];
 
+/** The XP scene's chunk (three.js and the model), fetched once the page is idle so it is ready by the time anyone scrolls here. */
+let xpScene: Promise<typeof import("@/components/three/airguard-xp-scene")> | null = null;
+const loadXpScene = () => (xpScene ??= import("@/components/three/airguard-xp-scene"));
+
 export function AirGuard3D() {
   const reduceMotion = useReducedMotion();
   // Same studio as the XP detail page: light, or blue rim lights on a dark stage in dark mode.
@@ -63,7 +69,27 @@ export function AirGuard3D() {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  // three.js loads only in the browser, once the section is near.
+  // Fetch the scene in the background once the page has settled (it is several screens below the
+  // hero), so mounting it later is instant instead of a wait on a blank stage.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1200));
+    const cancelIdle = window.cancelIdleCallback ?? window.clearTimeout;
+    const preload = () => {
+      loadXpScene().catch(() => {
+        xpScene = null; // try again when the section comes near
+      });
+    };
+    let handle = 0;
+    const start = () => (handle = idle(preload, { timeout: 4000 }) as number);
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      window.removeEventListener("load", start);
+      if (handle) cancelIdle(handle);
+    };
+  }, []);
+
+  // three.js runs only in the browser; the model mounts while the section is still a few screens away.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -74,7 +100,7 @@ export function AirGuard3D() {
         if (!e.isIntersecting || cleanup) return;
         io.disconnect();
         try {
-          const { mountAirGuard } = await import("@/components/three/airguard-xp-scene");
+          const { mountAirGuard } = await loadXpScene();
           if (cancelled) return;
           cleanup = mountAirGuard(stage, {
             getLabel: (id) => labelRefs.current[id] ?? null,
@@ -90,14 +116,15 @@ export function AirGuard3D() {
             },
           });
           viewRef.current = cleanup;
-
-          setReady(true);
+          // Reveal once the model has drawn (two frames: shaders compiled, first picture painted),
+          // so the photo hands over to the 3D view without an empty moment.
+          requestAnimationFrame(() => requestAnimationFrame(() => !cancelled && setReady(true)));
         } catch (err) {
           console.error("AirGuard 3D view failed to load", err);
           setFailed(true);
         }
       },
-      { rootMargin: "100% 0px" }
+      { rootMargin: "250% 0px" }
     );
     io.observe(stage);
     return () => {
@@ -105,6 +132,7 @@ export function AirGuard3D() {
       io.disconnect();
       viewRef.current = null;
       cleanup?.();
+      setReady(false);
     };
   }, [reduceMotion, dark]);
 
@@ -123,7 +151,7 @@ export function AirGuard3D() {
       id="airguard-3d"
       theme="light"
       aria-labelledby="airguard-3d-title"
-      className="relative z-30 overflow-hidden bg-[radial-gradient(90%_70%_at_70%_45%,#ffffff_0%,#eef2f9_55%,#e2e9f5_100%)] py-16 md:py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-12 dark:bg-[radial-gradient(90%_70%_at_70%_45%,#1a2a4a_0%,#0f1a30_60%,#0a1222_100%)]"
+      className="relative z-30 overflow-hidden [background:var(--home-surface)] py-16 md:py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-12"
     >
       <div className="mx-auto grid w-full max-w-[1400px] items-center gap-8 px-5 md:px-10 [@media(min-width:1024px)_and_(min-aspect-ratio:1/1)]:grid-cols-[minmax(0,0.75fr)_minmax(0,1.5fr)] lg:gap-2 lg:pt-[72px]">
         {/* ── Copy ── */}
@@ -133,11 +161,10 @@ export function AirGuard3D() {
             <span aria-hidden="true" className="h-px w-12 bg-brand-500/60" />
           </p>
           <h2 id="airguard-3d-title" className="mt-4 text-4xl font-medium leading-[1.05] tracking-tight text-navy md:text-5xl">
-            A closer look at <span className="font-bold text-brand-500">AirGuard XP</span>
+            <span className="font-bold text-brand-500">AirGuard XP</span> dental aerosol guard
           </h2>
           <p className="mt-5 text-base leading-[1.75] text-navy/70">
-            A clear shield, under-glass lighting, a hinged display and extra-oral suction in one chairside unit. Turn it
-            round and find each part.
+            AirGuard XP combines a chairside shield and an extra-oral suction connection with integrated lighting, magnification, and an HD camera. Rotate the 3D model to see how the parts fit together.
           </p>
           <dl className="mt-7 divide-y divide-navy/10 border-y border-navy/10">
             {highlights.map((h) => (
@@ -162,7 +189,7 @@ export function AirGuard3D() {
               href="/products/xp"
               className="group col-span-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-500 hover:text-brand-600 sm:col-span-1 sm:ml-1 dark:text-brand-300"
             >
-              See XP details
+              View AirGuard XP specifications
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
           </div>
@@ -177,6 +204,7 @@ export function AirGuard3D() {
           <div
             ref={stageRef}
             role="img"
+            style={{ opacity: ready ? 1 : 0, transition: "opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1)" }}
             aria-label="Interactive 3D model of AirGuard XP, labelled: aerosol barrier, extra-oral suction, under-glass LEDs, precision lighting, display and magnification, HD camera, handle and adjustment, physical buttons. Drag to turn it."
             className="absolute inset-0"
           />
@@ -210,11 +238,35 @@ export function AirGuard3D() {
             ))}
           </div>
 
-          {/* Loading skeleton / fallback */}
+          {/* While the 3D view gets ready: the XP's own studio photo, floating gently, then it hands
+              over to the live model (the photo eases back as the model fades in). Fallback on failure. */}
           <AnimatePresence>
             {!ready && (
-              <motion.div initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="absolute inset-0">
-                <ModelSkeleton failed={failed} />
+              <motion.div
+                initial={{ opacity: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: "blur(6px)" }}
+                transition={{ duration: 0.7, ease: EASE }}
+                className="absolute inset-0"
+              >
+                {failed ? (
+                  <ModelSkeleton failed />
+                ) : (
+                  <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center">
+                    <span className="sr-only">Loading the 3D model</span>
+                    <motion.div
+                      aria-hidden="true"
+                      className="relative w-[78%] max-w-[620px]"
+                      animate={reduceMotion ? undefined : { y: [0, -10, 0] }}
+                      transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                    >
+                      <Image src={xpPoster} alt="" priority={false} sizes="(min-width: 1024px) 620px, 78vw" className="h-auto w-full drop-shadow-[0_30px_40px_rgba(23,34,54,0.18)]" />
+                    </motion.div>
+                    <span aria-hidden="true" className="absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-[11px] font-medium text-navy/70 backdrop-blur-md dark:border-white/15 dark:bg-white/5 dark:text-white/75">
+                      <span className="size-3 animate-spin rounded-full border-[1.5px] border-brand-500/25 border-t-brand-500 motion-reduce:animate-none" />
+                      Preparing the 3D view
+                    </span>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

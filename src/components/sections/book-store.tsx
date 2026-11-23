@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
-import { ArrowUpRight, Headphones } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
 import { BOOK_STORE_URL, storeBooks } from "@/data/book-store";
 import { EASE } from "@/lib/motion";
+import { glideTo, whenGlideEnds } from "@/lib/glide";
+import { BookCarousel } from "@/components/sections/book-carousel";
 
 /*
  * The Book Store, after Arcane Herbs (the wellness pair), before Get in touch. Two parts:
@@ -25,10 +26,17 @@ const FRAMES = 240;
 /** Two cuts of the film: landscape (1280×720) for wide screens, portrait (720×1280) for upright ones. */
 const frameUrl = (theme: "light" | "dark", portrait: boolean, i: number) =>
   `/frames/the-throne-and-liberty/${theme}${portrait ? "-portrait" : ""}/${String(i + 1).padStart(3, "0")}.webp`;
-/** The films' own backdrop at their edges, so the section and the film meet without a seam. */
-const EDGE = { light: "#deddd4", dark: "#1a1c1d" };
+/**
+ * The films' own backdrop at their edges, so the section and the film meet without a seam. The
+ * frames are graded to the home page's colours (media-source/recolor-film.py): the original warm
+ * beige backdrop is now the page's cool blue-white, and the grey wall of the dark cut its navy.
+ */
+const EDGE = { light: "#dce0e6", dark: "#111c31" };
 /** The portrait cut's top edge (shows behind the site bar on upright screens). */
-const EDGE_TOP = { light: "#dcddd6", dark: "#161a1d" };
+const EDGE_TOP = { light: "#cfd2d8", dark: "#0e192b" };
+/** The film's edges fade into the page surface, so it reads as part of the page, not a box on it. */
+const FEATHER =
+  "linear-gradient(to right, transparent, #000 6%, #000 94%, transparent), linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent)";
 /** Upright screens (phones, tablets held upright) get the portrait cut. */
 const PORTRAIT_QUERY = "(max-aspect-ratio: 4/5)";
 
@@ -59,7 +67,6 @@ function useSiteDark() {
   return dark;
 }
 
-const price = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * Draws the film's frame for the scroll position onto a canvas that fills the pinned frame edge to
@@ -145,9 +152,8 @@ function ScrollFilm({
     };
     const place = (pos: number, h: number) => {
       if (portrait) {
-        // Portrait cut: fill the screen below the site bar (all of its words stay in view), sitting
-        // on the bottom edge; the strip above is the film's own top edge, carried up (see paint).
-        const s = Math.max(W / 720, (H - 72) / 1280);
+        // Portrait cut: fill the framed panel (it already sits below the site bar), on its bottom edge.
+        const s = Math.max(W / 720, H / 1280);
         box.w = 720 * s; box.h = 1280 * s;
         box.x = (W - box.w) / 2;
         box.y = H - box.h;
@@ -250,7 +256,13 @@ function ScrollFilm({
   }, [progress, hold, theme, portrait, still]);
 
   return (
-    <div ref={frameRef} className="absolute inset-0">
+    // The film sits on the page surface with feathered edges (no frame, ring or shadow), graded to
+    // the page's own colours, so the page keeps one theme from top to bottom.
+    <div
+      ref={frameRef}
+      className="absolute inset-x-3 bottom-3 top-[80px] overflow-hidden rounded-[24px] md:inset-x-6 md:bottom-6 md:top-[92px] md:rounded-[32px]"
+      style={{ maskImage: FEATHER, WebkitMaskImage: FEATHER, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}
+    >
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full" />
     </div>
   );
@@ -267,6 +279,58 @@ export function BookStore() {
   const progress = useTransform(scrollYProgress, [0, PLAY], [0, 1], { clamp: true });
   const hold = useTransform(scrollYProgress, [PLAY, 0.97], [0, 1], { clamp: true });
 
+  // The film plays itself: once the section reaches the top of the screen (by scrolling, or as the
+  // Wellness → Knowledge curtain hands over), the page glides through the pinned film and on to
+  // the shelf. Scrolling up cancels it; scrolling down rides along. Arms again above the section.
+  const startRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const start = startRef.current;
+    const track = trackRef.current;
+    if (!start || !track || reduceMotion) return;
+    let armed = true;
+    let lastY = window.scrollY;
+    let goingDown = true;
+    let stop: (() => void) | null = null;
+    let cancelWait = () => {};
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y !== lastY) goingDown = y > lastY;
+      lastY = y;
+      // back above the film: ready to play again
+      if (!stop && track.getBoundingClientRect().top > window.innerHeight * 0.5) armed = true;
+    };
+    const play = () => {
+      if (!armed || stop) return;
+      const r = track.getBoundingClientRect();
+      // only from the start of the film, not when coming back up from the shelf
+      if (r.top < -window.innerHeight * 0.3 || r.top > window.innerHeight * 0.25) return;
+      armed = false;
+      const end = () => {
+        const t = track.getBoundingClientRect();
+        return window.scrollY + t.bottom - window.innerHeight * 0.55; // the film's end, with the shelf rising into view
+      };
+      const left = Math.max(0.2, 1 - Math.max(0, -r.top) / track.offsetHeight);
+      stop = glideTo(end, 9500 * left, () => (stop = null), (k) => (k < 0.08 ? 6.25 * k * k : k > 0.92 ? 1 - 6.25 * (1 - k) * (1 - k) : 0.04 + (k - 0.08) * 1.0952));
+    };
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting || !goingDown) return;
+        cancelWait();
+        cancelWait = whenGlideEnds(() => requestAnimationFrame(play)); // after the curtain's own glide
+      },
+      // the film's top edge has reached the top part of the screen
+      { rootMargin: "0px 0px -80% 0px" }
+    );
+    io.observe(start);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      io.disconnect();
+      cancelWait();
+      stop?.();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [reduceMotion]);
+
   const rise = (delay = 0) =>
     reduceMotion
       ? { initial: { opacity: 0 }, whileInView: { opacity: 1 }, transition: { duration: 0.4, delay } }
@@ -282,10 +346,12 @@ export function BookStore() {
       theme="light"
       aria-labelledby="book-store-title"
       // overflow-x-clip: the phone shelf scrolls sideways inside itself, never the page
-      className="relative z-30 overflow-x-clip bg-[#deddd4] p-0 md:p-0 lg:p-0 dark:bg-[#1a1c1d]"
+      className="relative z-30 overflow-x-clip [background:var(--home-surface)] p-0 md:p-0 lg:p-0"
     >
       {/* ── 1. The film, played by the scroll (reduced motion: its final frame, still) ── */}
       <div ref={trackRef} className={reduceMotion ? "relative h-[100svh]" : "relative h-[360svh]"}>
+        {/* where the film's self-play starts: its top edge reaching the top of the screen */}
+        <div ref={startRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px" />
         <div className="sticky top-0 h-[100svh] overflow-hidden">
           <ScrollFilm progress={progress} hold={hold} theme={theme} portrait={portrait} still={reduceMotion} />
 
@@ -296,7 +362,7 @@ export function BookStore() {
           </div>
 
           {!reduceMotion && (
-            <div className="pointer-events-none absolute inset-x-[30%] bottom-6 h-px bg-navy/15 dark:bg-white/15">
+            <div className="pointer-events-none absolute inset-x-[30%] bottom-7 h-px bg-navy/15 md:bottom-10 dark:bg-white/15">
               <motion.div style={{ scaleX: progress }} className="h-full origin-left bg-navy/50 dark:bg-white/60" />
             </div>
           )}
@@ -313,7 +379,7 @@ export function BookStore() {
               <span aria-hidden="true" className="h-px w-12 bg-current opacity-60" />
             </p>
             <h2 id="book-store-title" className="mt-4 text-4xl font-medium leading-[1.05] tracking-tight text-navy md:text-5xl dark:text-white">
-              The <span className="font-bold">Book Store</span>
+              Orrington Publishing <span className="font-bold">Book Store</span>
             </h2>
             <p className="mt-4 text-base leading-[1.75] text-navy/70 dark:text-white/65">
               Books and audiobooks on water, health and living well, in English, Spanish and Chinese.
@@ -325,65 +391,12 @@ export function BookStore() {
             rel="noopener noreferrer"
             className="group inline-flex items-center gap-2 rounded-full border border-navy/15 px-5 py-2.5 text-sm font-medium text-navy transition-colors hover:border-navy hover:bg-navy hover:text-white dark:border-white/20 dark:text-white dark:hover:border-white dark:hover:bg-white dark:hover:text-navy"
           >
-            Visit the full store
+            Browse the Orrington Publishing catalog
             <ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
           </a>
         </motion.div>
 
-        <ul className="-mx-5 mt-12 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-4 md:mx-0 md:grid md:grid-cols-3 md:gap-x-6 lg:grid-cols-4 md:gap-y-12 md:overflow-visible md:px-0 md:pb-0">
-          {storeBooks.map((b, i) => (
-            <motion.li
-              key={b.id}
-              {...rise(0.05 * (i % 4))}
-              viewport={{ once: true, amount: 0.3 }}
-              className="w-[62%] shrink-0 snap-start sm:w-[40%] md:w-auto"
-            >
-              <a href={b.href} target="_blank" rel="noopener noreferrer" className="group block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
-                <div className="relative grid aspect-[4/5] place-items-center overflow-hidden rounded-2xl bg-[radial-gradient(80%_70%_at_50%_40%,#fbfaf6_0%,#efeee8_60%,#e5e3db_100%)] p-[12%] dark:bg-[radial-gradient(80%_70%_at_50%_40%,#2a2d30_0%,#222528_60%,#1d2022_100%)]">
-                  <Image
-                    src={b.cover}
-                    alt={`Cover of ${b.title}`}
-                    sizes="(min-width: 768px) 22vw, 60vw"
-                    className="h-full w-auto max-w-full object-contain drop-shadow-[0_18px_22px_rgba(10,16,22,0.35)] transition-transform duration-500 ease-out motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:scale-[1.03]"
-                  />
-                  {i === 0 && (
-                    <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-navy px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white dark:bg-white dark:text-navy">
-                      <Headphones className="size-3" aria-hidden="true" /> New
-                    </span>
-                  )}
-                  {b.was && (
-                    <span className="absolute right-3 top-3 rounded-full bg-brand-500 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white">
-                      Sale
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                  <div className="min-w-0">
-                    <h3 lang={b.lang} className="text-base font-semibold leading-snug text-navy dark:text-white">
-                      {b.title}
-                    </h3>
-                    {b.note && <p className="mt-0.5 text-sm text-navy/55 dark:text-white/50">{b.note}</p>}
-                  </div>
-                  <p className="shrink-0 text-sm font-semibold text-navy sm:text-right dark:text-white">
-                    {b.was && (
-                      <>
-                        <span className="sr-only">Was </span>
-                        <s className="mr-1.5 font-normal text-navy/40 dark:text-white/40">{price(b.was)}</s>
-                        <span className="sr-only">, now </span>
-                      </>
-                    )}
-                    {price(b.price)}
-                  </p>
-                </div>
-                <span className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-600 dark:text-[#8fb0ff]">
-                  View in store
-                  <ArrowUpRight className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
-                  <span className="sr-only">(opens in a new tab)</span>
-                </span>
-              </a>
-            </motion.li>
-          ))}
-        </ul>
+        <BookCarousel books={storeBooks} />
       </div>
     </Section>
   );

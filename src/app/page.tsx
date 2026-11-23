@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { PageInteractions } from "@/components/motion/page-interactions";
 import { Hero } from "@/components/sections/hero";
 import { FamilyStory } from "@/components/sections/family-story";
@@ -9,7 +10,17 @@ import { ArcaneHerbs } from "@/components/sections/arcane-herbs";
 import { GetInTouch } from "@/components/sections/get-in-touch";
 import { Handoff } from "@/components/motion/handoff";
 import { GenesisStory, InfusionStory } from "@/components/motion/stories";
-import { DropReveal, WaveReveal } from "@/components/motion/liquid-reveal";
+import { DropReveal, SeedReveal } from "@/components/motion/liquid-reveal";
+
+const title = "AirGuard Health | Dental Aerosol Guards & Wellness";
+const description = "Compare AirGuard dental aerosol guards for chairside use and explore King Hydrogen water systems, Arcane Herb blends, and Orrington Publishing.";
+
+export const metadata: Metadata = {
+  title,
+  description,
+  openGraph: { type: "website", title, description, siteName: "AirGuard Health" },
+  twitter: { card: "summary", title, description },
+};
 
 export default function Home() {
   return (
@@ -19,36 +30,37 @@ export default function Home() {
       {/* The Journey opens through the hero's wheel, then the four brands (Our World) open over it */}
       <FamilyStory />
       <OurWorldStage />
-      {/* Health, then wellness: each section holds while the next rises over it (Handoff) */}
+      {/* Health, then wellness: a glass curtain sweeps across with the link between them, then off over the next section (Handoff) */}
       <Handoff
         eyebrow="AirGuard Health"
         from="Health"
         to="Wellness"
         accent="#8cc8f0"
-        line="From protection at the dental chair to wellness at home, beginning with the water you drink."
-        light
+        accentInk="#2f6fb0"
+        line="Explore King Hydrogen water distillers and hydrogen-water systems."
         next={
           <>
             {/* Before King Hydrogen (plays by itself): atoms → water molecules → DNA → a drop that falls into King Hydrogen */}
             <GenesisStory />
-            {/* King Hydrogen emerges from where the drop struck the water */}
-            <DropReveal base={{ light: "radial-gradient(90% 70% at 70% 45%,#ffffff 0%,#eef2f9 55%,#e2e9f5 100%)", dark: "radial-gradient(70% 60% at 68% 48%,#1b2333 0%,#0d1119 55%,#06080c 100%)" }}>
+            {/* King Hydrogen opens in ripples from where the drop lands */}
+            <DropReveal>
               <Aurora3D />
             </DropReveal>
-            {/* King Hydrogen → Arcane Herb (plays by itself): water and leaves swirl, steep, bloom and rise */}
+            {/* King Hydrogen → Arcane Herb (plays by itself): seeds emerge from the centre, swirl, steep and bloom, then drop into Arcane Herb */}
             <InfusionStory />
             <Handoff
               eyebrow="Orrington Publishing"
               from="Wellness"
               to="Knowledge"
               accent="#e6c68e"
-              line="The ideas behind our products, in books by Dr. James Orrington II."
+              accentInk="#8a6a35"
+              line="Browse books and audiobooks on water, nutrition, and wellbeing."
               next={<BookStore />}
             >
-              {/* Arcane Herb emerges from where the drop struck the tea */}
-              <WaveReveal tint="#b8813f">
+              {/* Arcane Herb opens from where the seeds drop in */}
+              <SeedReveal>
                 <ArcaneHerbs />
-              </WaveReveal>
+              </SeedReveal>
             </Handoff>
           </>
         }

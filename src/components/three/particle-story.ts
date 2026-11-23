@@ -11,19 +11,22 @@ import * as THREE from "three";
  *
  * genesis   (before King Hydrogen)  atoms → water molecules → DNA double helix → a drop → it falls
  *                                   on into King Hydrogen, where it lands (DropReveal)
- * infusion  (before Arcane Herb)    a water surface along the top with leaves → a whirlpool →
- *                                   steeping amber → a six-petal bloom → a layer of tea
+ * infusion  (before Arcane Herb)    seeds gathered at the centre → a whirlpool → steeping amber →
+ *                                   a six-petal bloom → a stream that drops out of the bottom, on
+ *                                   into Arcane Herb (which opens where it lands, SeedReveal)
  */
 
 export type StoryKind = "genesis" | "infusion";
 const STAGES = 5;
 
 const COMMON = /* glsl */ `
-uniform float uTime, uChapter, uSize, uW, uH, uPx, uSplit;
+uniform float uTime, uChapter, uSize, uW, uH, uPx, uSplit, uGrow, uStir;
 uniform vec2 uPointer;
+uniform vec3 uPulse;   // a ripple: centre (x, y) and the time it started
 attribute vec4 aSeed;
 varying float vGroup;
 varying float vAlpha;
+varying float vGlow;
 const float TAU = 6.2831853;
 float hash(float n) { return fract(sin(n) * 43758.5453123); }
 vec3 hash3(float n) { return vec3(hash(n), hash(n + 17.31), hash(n + 41.97)); }
@@ -90,13 +93,14 @@ vec3 f4(vec4 s, float t) {
 `;
 
 const INFUSION = /* glsl */ `
-// 0 · a layer of water along the top of the screen (carried on from King Hydrogen), leaves on it
+// 0 · the seeds, gathered in a small breathing orb at the centre (leaves and water together)
 vec3 f0(vec4 s, float t) {
-  float x = (s.x - 0.5) * uW * 1.1;
-  float surface = uH * 0.28 + sin(x * 1.0 + t * 1.8) * 0.13 + sin(x * 0.42 - t * 1.2) * 0.1;
-  float depth = pow(s.z, 1.6) * (uH * 0.26);           // the water fills up to the top edge
-  if (s.w < uSplit) depth *= 0.15;                     // leaves float on the surface
-  return vec3(x, surface + depth, (s.y - 0.5) * 1.5);
+  vec3 dir = normalize(vec3(s.x, s.y, s.z) - 0.5 + 1e-4);
+  float r = 0.12 + pow(fract(s.w * 7.7), 0.5) * 0.8;
+  r *= 1.0 + 0.06 * sin(t * 1.6 + s.x * 6.0);
+  vec3 p = dir * r;
+  p.xy = rot(t * 0.25) * p.xy;
+  return p;
 }
 // 1 · water and leaves swirl together into a whirlpool
 vec3 f1(vec4 s, float t) {
@@ -111,25 +115,28 @@ vec3 f2(vec4 s, float t) {
   float y = -2.0 + r * 0.95;                       // the deeper the ring, the narrower
   return vec3(cos(a) * r, y + sin(a) * r * 0.3 + (s.z - 0.5) * 0.08, sin(a) * r * 0.3);
 }
-// 3 · it blooms: a six-petal flower (leaves form its heart)
+// 3 · it blooms: a six-petal flower (leaves form its heart). uGrow (0 → 1) unfolds it from a bud:
+//     each petal point leaves the centre a little earlier or later and swings round as it opens.
 vec3 f3(vec4 s, float t) {
-  float th = s.y * TAU + t * 0.08;
+  float g = clamp((uGrow - fract(s.z * 3.7) * 0.35) / 0.65, 0.0, 1.0);
+  g = g * g * (3.0 - 2.0 * g);
+  float th = s.y * TAU + t * 0.08 + (1.0 - g) * 1.4;
   if (s.w < uSplit) {
-    float rr = sqrt(s.x) * 0.55;
+    float rr = sqrt(s.x) * 0.55 * mix(0.35, 1.0, g);
     return vec3(cos(th) * rr, sin(th) * rr, 0.1 + (s.z - 0.5) * 0.2);
   }
   float petal = pow(abs(cos(3.0 * th)), 0.7);
-  float rho = 3.3 * petal * sqrt(s.x) + 0.35;
+  float rho = mix(0.12 + sqrt(s.x) * 0.3, 3.3 * petal * sqrt(s.x) + 0.35, g);
   float lift = sin(t * 0.9 + th * 3.0) * 0.06;
-  return vec3(cos(th) * rho, sin(th) * rho + lift, (s.z - 0.5) * 0.4 - petal * 0.4);
+  return vec3(cos(th) * rho, sin(th) * rho + lift, (s.z - 0.5) * 0.4 - petal * 0.4 * g + (1.0 - g) * 0.6);
 }
-// 4 · the swirl settles into a layer of tea across the bottom; Arcane Herb rises out of it
+// 4 · the bloom gathers and drops: a narrow stream below the bottom edge, on into Arcane Herb
+//     (each seed leaves a little earlier or later, so on the way down it reads as a falling stream)
 vec3 f4(vec4 s, float t) {
-  float x = (s.x - 0.5) * uW * 1.1;
-  float surface = -uH * 0.3 + sin(x * 0.9 + t * 1.6) * 0.13 + sin(x * 0.4 - t) * 0.09;
-  float depth = pow(s.z, 1.6) * (uH * 0.25);
-  if (s.w < uSplit) depth *= 0.25;                     // leaves float near the top
-  return vec3(x, surface - depth, (s.y - 0.5) * 1.5);
+  vec3 dir = normalize(vec3(s.x, s.y, s.z) - 0.5 + 1e-4);
+  vec3 p = dir * pow(fract(s.w * 7.7), 0.5) * 0.55;
+  p.y = p.y * 2.4 - uH * 0.85;
+  return p;
 }
 `;
 
@@ -148,11 +155,33 @@ void main() {
   k = clamp((k - fract(aSeed.x * 13.7) * 0.25) / 0.75, 0.0, 1.0);
   vec3 p = mix(form(i, aSeed, uTime), form(min(i + 1, 4), aSeed, uTime), k);
   vec2 d = p.xy - uPointer;
-  p.xy += normalize(d + 1e-4) * 0.7 * exp(-dot(d, d) * 1.2);
+  vec2 n = normalize(d + 1e-4);
+  float glow = 0.0;
+  if (uStir < 0.5) {
+    // the pointer gently pushes particles aside
+    p.xy += n * 0.7 * exp(-dot(d, d) * 1.2);
+  } else {
+    // interactive: particles near the pointer are pushed aside, swirl round it and lift toward
+    // the viewer, glowing as they go
+    float f = exp(-dot(d, d) * 0.9);
+    p.xy += n * 0.75 * f + vec2(-n.y, n.x) * 0.55 * f;
+    p.z += f * 0.8;
+    glow = f;
+  }
+  // a click sends a ring out through the field
+  float age = uTime - uPulse.z;
+  if (age >= 0.0 && age < 2.6) {
+    vec2 q = p.xy - uPulse.xy;
+    float ring = exp(-pow(length(q) - age * 5.0, 2.0) * 1.6) * exp(-age * 1.3);
+    p.xy += normalize(q + 1e-4) * ring * 0.9;
+    p.z += ring * 0.6;
+    glow = max(glow, ring);
+  }
+  vGlow = glow;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float big = aSeed.w < uSplit ? 1.25 : 1.0;
-  gl_PointSize = uSize * uPx * big * (0.55 + fract(aSeed.y * 7.1)) / -mv.z;
+  gl_PointSize = uSize * uPx * big * (0.55 + fract(aSeed.y * 7.1)) * (1.0 + glow * 0.7) / -mv.z;
   vGroup = aSeed.w < uSplit ? 1.0 : 0.0;
   vAlpha = 0.45 + 0.55 * fract(aSeed.z * 5.3);
 }
@@ -160,14 +189,17 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform vec3 uA0, uA1, uB0, uB1;  // group A (split) / group B colours at the two chapters either side
+uniform vec3 uHi;                 // the colour stirred particles glow toward
 uniform float uMix;
 varying float vGroup;
 varying float vAlpha;
+varying float vGlow;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.0, d);
   vec3 cA = mix(uA0, uA1, uMix), cB = mix(uB0, uB1, uMix);
-  gl_FragColor = vec4(mix(cB, cA, vGroup), a * a * vAlpha);
+  vec3 c = mix(mix(cB, cA, vGroup), uHi, vGlow * 0.55);
+  gl_FragColor = vec4(c, min(1.0, a * a * vAlpha * (1.0 + vGlow * 0.6)));
 }
 `;
 
@@ -209,12 +241,29 @@ const PALETTES: Record<StoryKind, Record<"dark" | "light", [string, string][]>> 
 const SPLIT: Record<StoryKind, number> = { genesis: 0.34, infusion: 0.35 };
 
 export type Story = {
+  /** Move toward chapter `c` (forms dissolve into each other). */
   setChapter: (c: number) => void;
+  /** Go to chapter `c` at once, with no morph (resets between visits). */
+  jump: (c: number) => void;
+  /** Unfold the bloom (infusion chapter 3) from 0 to 1 over `seconds`; 0 seconds sets it at once. */
+  grow: (to: number, seconds?: number) => void;
   setPointer: (x: number | null, y: number | null) => void;
+  /** Send a ripple out from a screen point. */
+  pulse: (x: number, y: number) => void;
   dispose: () => void;
 };
 
-export function mountStory(canvas: HTMLCanvasElement, kind: StoryKind, { reduced = false, theme = "dark" as "dark" | "light" } = {}): Story {
+/** What stirred particles glow toward, per story and page theme. */
+const HIGHLIGHT: Record<StoryKind, Record<"dark" | "light", string>> = {
+  genesis: { dark: "#ffffff", light: "#1f6bff" },
+  infusion: { dark: "#fff6dc", light: "#c98a12" },
+};
+
+export function mountStory(
+  canvas: HTMLCanvasElement,
+  kind: StoryKind,
+  { reduced = false, theme = "dark" as "dark" | "light", interactive = false } = {}
+): Story {
   const small = innerWidth < 768;
   const count = small ? 2600 : 6500;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "high-performance" });
@@ -241,6 +290,10 @@ export function mountStory(canvas: HTMLCanvasElement, kind: StoryKind, { reduced
     uPx: { value: px },
     uSplit: { value: SPLIT[kind] },
     uPointer: { value: new THREE.Vector2(99, 99) },
+    uGrow: { value: 1 },
+    uStir: { value: interactive ? 1 : 0 },
+    uPulse: { value: new THREE.Vector3(0, 0, -99) },
+    uHi: { value: new THREE.Color(HIGHLIGHT[kind][theme]) },
     uA0: { value: pal[0][0].clone() },
     uA1: { value: pal[1][0].clone() },
     uB0: { value: pal[0][1].clone() },
@@ -275,6 +328,12 @@ export function mountStory(canvas: HTMLCanvasElement, kind: StoryKind, { reduced
 
   let target = 0;
   let pointer: THREE.Vector2 | null = null;
+  /** The pointer across the canvas, -1 → 1 each way (for the camera's lean); null when away. */
+  let lean: { x: number; y: number } | null = null;
+  let growFrom = 1;
+  let growTo = 1;
+  let growStart = 0;
+  let growDur = 0;
   let visible = true;
   const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
   io.observe(canvas);
@@ -302,16 +361,56 @@ export function mountStory(canvas: HTMLCanvasElement, kind: StoryKind, { reduced
     const ptr = uniforms.uPointer.value;
     if (pointer) ptr.lerp(pointer, Math.min(1, dt * 8));
     else ptr.set(99, 99);
+    // the bloom unfolding
+    if (growDur > 0) {
+      const g = Math.min(1, (now - growStart) / (growDur * 1000));
+      uniforms.uGrow.value = growFrom + (growTo - growFrom) * (1 - Math.pow(1 - g, 3));
+      if (g >= 1) growDur = 0;
+    }
+    // the camera leans a little toward the pointer, for depth
+    if (interactive && !reduced) {
+      const tx = lean ? lean.x * 0.9 : 0;
+      const ty = lean ? -lean.y * 0.6 : 0;
+      camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 2.5);
+      camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 2.5);
+      camera.lookAt(0, 0, 0);
+    }
     renderer.render(scene, camera);
   };
   raf = requestAnimationFrame(frame);
 
   return {
     setChapter: (v) => (target = v),
+    jump: (v) => {
+      target = v;
+      uniforms.uChapter.value = v;
+    },
+    grow: (to, seconds = 0) => {
+      if (reduced || seconds <= 0) {
+        growDur = 0;
+        uniforms.uGrow.value = reduced ? 1 : to;
+        return;
+      }
+      growFrom = uniforms.uGrow.value;
+      growTo = to;
+      growStart = performance.now();
+      growDur = seconds;
+    },
     setPointer: (x, y) => {
-      if (x === null || y === null) return (pointer = null);
+      if (x === null || y === null) {
+        lean = null;
+        return (pointer = null);
+      }
       const r = canvas.getBoundingClientRect();
-      pointer = new THREE.Vector2(((x - r.left) / r.width - 0.5) * uniforms.uW.value, -((y - r.top) / r.height - 0.5) * uniforms.uH.value);
+      const u = (x - r.left) / r.width - 0.5;
+      const v = (y - r.top) / r.height - 0.5;
+      lean = { x: u * 2, y: v * 2 };
+      pointer = new THREE.Vector2(u * uniforms.uW.value, -v * uniforms.uH.value);
+    },
+    pulse: (x, y) => {
+      if (reduced) return;
+      const r = canvas.getBoundingClientRect();
+      uniforms.uPulse.value.set(((x - r.left) / r.width - 0.5) * uniforms.uW.value, -((y - r.top) / r.height - 0.5) * uniforms.uH.value, uniforms.uTime.value);
     },
     dispose: () => {
       cancelAnimationFrame(raf);

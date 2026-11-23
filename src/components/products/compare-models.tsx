@@ -29,8 +29,11 @@ export function CompareModels() {
             Compare models
           </p>
           <h2 id="compare-title" className="mt-3 max-w-2xl text-3xl font-medium tracking-tight text-navy md:text-4xl">
-            Compare Models
+            Compare AirGuard XP, MP, LT, and CH
           </h2>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
+            XP adds an HD camera and magnification. MP includes adjustable lighting. LT fits compatible extra-oral suction systems, and CH mounts to a compatible chair or work surface.
+          </p>
         </Reveal>
 
         <MobileCompare />

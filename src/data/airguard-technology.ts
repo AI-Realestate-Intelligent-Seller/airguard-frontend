@@ -37,7 +37,7 @@ const views: Record<string, CfdView> = {
     id: "hose-only",
     label: "Hose only CFD",
     // [T]
-    caption: "Computational Fluid Dynamics studies show that vacuuming from the side of the patient causes the aerosols to flow over the face.",
+    caption: "This simulation shows the modeled flow path with the suction hose positioned beside the patient and the shield absent.",
     image: cfdHoseOnly,
   },
   airguard: { id: "airguard", label: "AirGuard CFD analysis", caption: A008, image: cfdAirGuard },

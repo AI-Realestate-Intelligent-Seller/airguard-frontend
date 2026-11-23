@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import type { MotionValue } from "motion/react";
+import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { ringBrandLabel, ringCards, type RingCard } from "@/data/hero-ring";
@@ -36,14 +37,23 @@ const WHEEL_GAP = 1.02; // inner-rim length per card, relative to the card width
 /** How far the circle spreads (× its size) as it hands off to Our World. */
 export const WHEEL_SPREAD = 2.2;
 
+/** Phones held upright: the circle is as large as the screen width allows while every card
+    stays fully in view, with an even margin at the sides. It sits just below the header (the
+    Journey then comes up right under it, see hero.tsx), so the tall screen has no empty bands. */
+const PHONE_MAX_W = 640;
+const PHONE_SIDE_MARGIN = 14; // px between the outermost cards and the screen edge
+const PHONE_TOP_GAP = 20; // px between the header and the top of the circle
+
 /** The finished circle in viewport px: centre, hollow (inner) radius and outer radius. */
 export function wheelGeometry(w: number, h: number) {
   const cx = w / 2;
   const cy = (h + HEADER_H) / 2;
-  const outer = Math.max(120, Math.min(w * 0.46, (h - HEADER_H) / 2 - 12));
+  const phone = w <= PHONE_MAX_W && h > w;
+  const fitW = phone ? w / 2 - PHONE_SIDE_MARGIN : w * 0.46;
+  const outer = Math.max(120, Math.min(fitW, (h - HEADER_H) / 2 - 12));
   // Cards touch along the inner rim, so the ring is as thick as one card is tall.
   const inner = outer / (1 + ((2 * Math.PI) / COUNT / WHEEL_GAP) * (CARD_H / CARD_W));
-  return { cx, cy, inner, outer };
+  return { cx, cy: phone ? HEADER_H + PHONE_TOP_GAP + outer : cy, inner, outer, phone };
 }
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -54,53 +64,45 @@ const smooth = (t: number) => {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Each brand's accent and studio surface. */
-const BRAND_STYLE: Record<RingCard["brand"], { surface: string; accent: string; ink: string; floor: string }> = {
-  airguard: { surface: "linear-gradient(172deg,#ffffff 0%,#f3f6fb 55%,#dfe7f4 100%)", accent: "#4067b1", ink: "#172236", floor: "#1f3a6e" },
-  "king-hydrogen": { surface: "linear-gradient(172deg,#ffffff 0%,#f4f5f8 55%,#e1e4ec 100%)", accent: "#a8873e", ink: "#141821", floor: "#0d1119" },
-  "arcane-herb": { surface: "linear-gradient(172deg,#fdfbf6 0%,#f5f0e4 55%,#e8dcc4 100%)", accent: "#8a6a35", ink: "#2d2213", floor: "#4a3518" },
-  books: { surface: "linear-gradient(172deg,#ffffff 0%,#f3f5f9 55%,#e2e7f0 100%)", accent: "#4067b1", ink: "#172236", floor: "#172236" },
+const BRAND_STYLE: Record<RingCard["brand"], { tint: string; accent: string }> = {
+  airguard: { tint: "#dce8f7", accent: "#2e528d" },
+  "king-hydrogen": { tint: "#eee4d4", accent: "#755526" },
+  "arcane-herb": { tint: "#e2e9da", accent: "#415d3d" },
+  books: { tint: "#e7e2f0", accent: "#594675" },
 };
 
 function Card({ card }: { card: RingCard }) {
   const st = BRAND_STYLE[card.brand];
   const book = card.brand === "books";
   return (
-    <>
-      <div className="absolute inset-0" style={{ background: st.surface }} />
-      <div className="absolute inset-x-0 top-0 px-3.5 pt-3.5">
-        <p className="flex items-center gap-1.5 text-[8px] font-medium uppercase tracking-[0.14em]" style={{ color: st.accent }}>
-          <span className="h-px w-3" style={{ background: st.accent }} />
-          {ringBrandLabel[card.brand]}
-        </p>
-        <p className="mt-1.5 text-[15px] font-semibold leading-tight" style={{ color: st.ink }}>
-          {card.title}
-        </p>
-        <p className="mt-0.5 text-[9.5px] leading-snug" style={{ color: `${st.ink}99` }}>
-          {card.note}
-        </p>
+    <div
+      className="hero-card-content"
+      style={{ "--card-tint": st.tint, "--card-accent": st.accent } as CSSProperties}
+    >
+      <div className="hero-card-copy">
+        <p className="hero-card-brand">{ringBrandLabel[card.brand]}</p>
+        <p className="hero-card-title">{card.title}</p>
+        <p className="hero-card-note">{card.note}</p>
       </div>
-      {/* the product, standing on a soft floor shadow (white photo backgrounds melt into the surface) */}
-      <div
-        aria-hidden="true"
-        className="absolute bottom-[30px] left-1/2 h-3 w-[62%] -translate-x-1/2 rounded-[50%] opacity-25 blur-md"
-        style={{ background: st.floor }}
-      />
-      <div className={book ? "absolute inset-x-8 top-[88px] bottom-[34px]" : "absolute inset-x-3 top-[92px] bottom-[30px]"}>
-        <Image
-          src={card.src}
-          alt=""
-          fill
-          sizes="200px"
-          quality={90}
-          loading="eager"
-          draggable={false}
-          className={book ? "rounded-[3px] object-contain shadow-[0_12px_20px_-8px_rgba(23,34,54,0.55)]" : "object-contain mix-blend-multiply"}
-        />
+      <div className="hero-card-art">
+        <div className={cn("hero-card-image", book && "hero-card-image-book")}>
+          <Image
+            src={card.src}
+            alt=""
+            fill
+            sizes="150px"
+            quality={90}
+            loading="eager"
+            draggable={false}
+            className={book ? "object-contain" : "object-contain mix-blend-multiply"}
+          />
+        </div>
       </div>
-      <p className="absolute bottom-2.5 left-3.5 text-[8.5px] font-medium" style={{ color: st.accent }}>
-        View →
-      </p>
-    </>
+      <div className="hero-card-footer">
+        <span>View</span>
+        <span className="hero-card-arrow"><ArrowUpRight aria-hidden="true" size={12} /></span>
+      </div>
+    </div>
   );
 }
 
@@ -201,7 +203,7 @@ export function HeroRing({
 
         if (mi <= 0) {
           el.style.visibility = "visible";
-          el.style.transform = `translate3d(${(R * Math.sin(r)).toFixed(2)}px,0,${(R * (1 - c)).toFixed(2)}px) rotateY(${(-ac).toFixed(2)}deg)`;
+          el.style.transform = `translate3d(${(R * Math.sin(r)).toFixed(2)}px,0,${(R * (1 - c)).toFixed(2)}px) rotateY(${(-ac).toFixed(2)}deg) scale(var(--hero-card-pop, 1))`;
           el.style.opacity = edge.toFixed(3);
           el.style.filter = `brightness(${bright.toFixed(3)})`;
           continue;
@@ -257,7 +259,7 @@ export function HeroRing({
           continue;
         }
         el.style.visibility = "visible";
-        el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateY(${ry3.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+        el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateY(${ry3.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${sc.toFixed(4)}) scale(var(--hero-card-pop, 1))`;
         el.style.opacity = op.toFixed(3);
         el.style.filter = `brightness(${lerp(bright, 1, mi).toFixed(3)})`;
       }
@@ -268,7 +270,9 @@ export function HeroRing({
       // Width sets the scale; on short screens, height caps it so the ring fits the stage.
       const w = wrap.clientWidth;
       const byHeight = (window.innerHeight - 320) / DESIGN_H;
-      const k = Math.max(0.68, Math.min(1, w / DESIGN_W, byHeight));
+      // Phones: the arc sits below the copy, so short phones get smaller cards to keep it clear of the text.
+      const floor = window.innerWidth <= PHONE_MAX_W ? Math.min(0.68, Math.max(0.52, (window.innerHeight - 400) / DESIGN_H)) : 0.68;
+      const k = Math.max(floor, Math.min(1, w / DESIGN_W, byHeight));
       st.k = k;
       wrap.style.setProperty("--ring-k", k.toFixed(4));
     };

@@ -62,7 +62,7 @@ const steps: Step[] = [
   {
     audience: "Dental practices",
     icon: ToothIcon,
-    line: "Chairside protection that fits the vacuum you already have.",
+    line: "Compare suction-connected guards and a chair-mounted shield for your operatory.",
     pills: [
       { label: "Hygiene & scaling", href: "/products#compare" },
       { label: "High-speed handpiece work", href: "/products" },
@@ -79,8 +79,8 @@ const steps: Step[] = [
     line: "Hydrogen water, botanical blends and books for everyday wellbeing.",
     pills: [
       { label: "Hydrogen water at home", href: CONTACT },
-      { label: "Sleep & calm", href: CONTACT },
-      { label: "Detox & immunity", href: CONTACT },
+      { label: "Herbal tea blends", href: "#arcane-herbs" },
+      { label: "Water distillers", href: "#aurora-3d" },
       { label: "Books on wellbeing", href: BOOK_STORE_URL },
     ],
     image: wellnessImg,
@@ -134,8 +134,8 @@ const steps: Step[] = [
 
 const proof = [
   { icon: Stethoscope, label: "Designed by a practicing dentist" },
-  { icon: Layers, label: "Patented designs with Beyond Design, Inc." },
-  { icon: ShieldCheck, label: "FDA registered" },
+  { icon: Layers, label: "Four chairside models" },
+  { icon: ShieldCheck, label: "Suction-connected and chair-mounted options" },
 ];
 
 /*
@@ -144,10 +144,10 @@ const proof = [
  *               down its drain and the stream comes out of this section's top edge
  *      0 – 100  pinned: the stream runs down beside the numbers, its cards opening out one by one
  *    100 – 200  the finished view holds
- *    200 – 300  Our World opens through a growing circle over the Journey, which dims beneath it
+ *    200 – 300  Our World opens over the Journey as four rising shutters; the Journey dims beneath it
  */
 const PINNED_SVH = 300; // keep in step with the track height (PINNED_SVH + 100)
-/** Hand-off to Our World, which pins over this frame and opens through a circle. */
+/** Hand-off to Our World, which pins over this frame and opens as rising shutters. */
 const COVER = [200 / PINNED_SVH, 1] as const;
 /** Seconds between one card and the next as they play in (phones / reduced motion). */
 const STAGGER = 0.22;
@@ -470,8 +470,9 @@ export function FamilyStory() {
   const pinned = useIsDesktop();
   const trackRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: trackRef, offset: ["start start", "end end"] });
-  // Desktop: the cards arrive by the snake from the hero's ring (unless motion is reduced).
-  const flown = pinned && !reduceMotion;
+  // The cards used to arrive by a train of cards uncoiling from the hero's ring. The hero is now an
+  // arc gallery with no ring, so they play in by themselves once the Journey reaches the top.
+  const flown = false;
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
   const railRef = useRef<HTMLSpanElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -507,16 +508,17 @@ export function FamilyStory() {
 
   return (
     // Follows the hero: it scrolls up from below as the hero lets go, then pins (desktop).
-    <div id={JOURNEY_TRACK_ID} ref={trackRef} className="relative z-20 lg:h-[400svh]">
+    // Phones: starts right under the hero's closed circle (the hero sets the overlap, see hero.tsx).
+    <div id={JOURNEY_TRACK_ID} ref={trackRef} className="relative z-20 max-lg:mt-[calc(-1*var(--hero-ring-overlap,0px))] lg:h-[400svh]">
       <motion.div ref={frameRef} className="lg:sticky lg:top-0 lg:h-[100svh]">
         <Section
           id="journey"
           theme="white"
           aria-labelledby="journey-title"
-          className="grid overflow-hidden p-0 md:p-0 lg:h-full lg:grid-cols-[0.7fr_1fr] lg:py-0"
+          className="grid overflow-hidden p-0 [background:var(--home-bg)] md:p-0 lg:h-full lg:grid-cols-[0.7fr_1fr] lg:py-0"
         >
           {/* ── Left: the founder, full height, with the story over the photo (phones: after the cards) ── */}
-          <div className="relative isolate flex min-h-[92svh] flex-col justify-end overflow-hidden bg-[linear-gradient(180deg,#0a1e3c_0%,#061224_60%)] text-white max-lg:order-2 lg:min-h-0">
+          <div className="relative isolate flex min-h-[92svh] flex-col justify-end overflow-hidden [background:var(--home-bg)] text-navy dark:bg-[linear-gradient(180deg,#0a1e3c_0%,#061224_60%)] max-lg:order-2 lg:min-h-0">
             {/* AirGuard at the dental chair, full bleed behind the story: it fades up and settles as the
                 section arrives, and sinks behind the story under the navy grade. Over the working area
                 a pool of the XP's LED light breathes from cool white into its 470nm blue. */}
@@ -538,7 +540,7 @@ export function FamilyStory() {
                 <Image src={chairside} alt="" fill sizes="(min-width: 1024px) 41vw, 100vw" placeholder="blur" className="object-cover object-[42%_20%] lg:object-[32%_30%]" />
               </motion.div>
               {/* a cool navy cast so the white room sits in the panel's colours */}
-              <div className="absolute inset-0 bg-[#0a1e3c]/45 mix-blend-multiply" />
+              <div className="absolute inset-0 hidden bg-[#0a1e3c]/45 mix-blend-multiply dark:block" />
               <motion.div
                 className="absolute left-[18%] top-[16%] h-[46%] w-[70%] mix-blend-screen [mask-image:radial-gradient(closest-side,#000_0%,#0007_45%,transparent_100%)]"
                 initial={{ backgroundColor: "#dfe9ff", opacity: 0.35 }}
@@ -548,9 +550,9 @@ export function FamilyStory() {
             </motion.div>
             {/* room for the photo above the story */}
             <div aria-hidden="true" className="mt-[72px] min-h-[240px] flex-1 lg:min-h-[200px]" />
-            {/* Deep-navy grade from the bottom, under the story */}
-            <div className="absolute inset-0 -z-20 bg-[linear-gradient(0deg,#061224_0%,#061224f2_30%,#0a1d3dcc_52%,#0b234a33_75%,transparent_100%)]" />
-            <div className="absolute inset-0 -z-20 bg-[radial-gradient(120%_70%_at_0%_100%,#0b2a5c99,transparent_60%)] mix-blend-screen" />
+            {/* A grade of the page surface from the bottom, under the story (deep navy in dark mode) */}
+            <div className="absolute inset-0 -z-20 bg-[linear-gradient(0deg,var(--home-bg)_0%,color-mix(in_srgb,var(--home-bg)_95%,transparent)_30%,color-mix(in_srgb,var(--home-bg)_80%,transparent)_52%,color-mix(in_srgb,var(--home-bg)_20%,transparent)_75%,transparent_100%)]" />
+            <div className="absolute inset-0 -z-20 hidden bg-[radial-gradient(120%_70%_at_0%_100%,#0b2a5c99,transparent_60%)] mix-blend-screen dark:block" />
 
             {/* Light swoosh along the bottom */}
             <svg
@@ -582,41 +584,41 @@ export function FamilyStory() {
               transition={{ duration: 0.9, delay: 0.2, ease: EASE }}
               className={`p-6 md:p-10 lg:p-12 lg:pt-4 lg:[@media(max-height:820px)]:py-6`}
             >
-              <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#9dc0ff]">
+              <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.3em] text-brand-500">
                 The Journey
-                <span aria-hidden="true" className="h-px w-12 bg-[#9dc0ff]/70" />
+                <span aria-hidden="true" className="h-px w-12 bg-brand-500/60 dark:bg-[#9dc0ff]/70" />
               </p>
               <h2
                 id="journey-title"
                 className={`mt-4 font-serif text-[clamp(2.75rem,4.6vw,4.5rem)] leading-[0.95] tracking-tight not-italic lg:[@media(max-height:820px)]:text-5xl`}
               >
-                <span className="bg-[linear-gradient(180deg,#ffffff_40%,#c9dcff)] bg-clip-text text-transparent">
+                <span className="text-navy dark:bg-[linear-gradient(180deg,#ffffff_40%,#c9dcff)] dark:bg-clip-text dark:text-transparent">
                   It started in the dental chair.
                 </span>
               </h2>
-              <p className="mt-5 max-w-md text-[15px] leading-[1.7] text-white/80">
+              <p className="mt-5 max-w-md text-[15px] leading-[1.7] text-navy/75">
                 Chairside every day, Dr. James Orrington II, DDS, kept returning to one question: what are we
                 really breathing? That question led to AirGuard, and later inspired a family of health-focused
                 brands.
               </p>
 
               <figure className={`mt-6 max-w-md lg:[@media(max-height:820px)]:mt-4`}>
-                <div className="relative rounded-2xl border border-white/15 bg-white/[0.06] p-5 pl-16 shadow-[0_20px_40px_-24px_#000,inset_0_1px_0_#ffffff1f] backdrop-blur-md">
-                  <span aria-hidden="true" className="absolute left-5 top-3 font-serif text-6xl leading-none text-[#8fb3ef]">
+                <div className="relative rounded-2xl border border-navy/10 bg-white/70 p-5 pl-16 shadow-[0_20px_40px_-24px_rgba(23,34,54,0.35),inset_0_1px_0_#ffffff1f] backdrop-blur-md">
+                  <span aria-hidden="true" className="absolute left-5 top-3 font-serif text-6xl leading-none text-brand-500">
                     “
                   </span>
-                  <blockquote className="font-serif text-xl italic leading-snug text-white/90">
+                  <blockquote className="font-serif text-xl italic leading-snug text-navy/90">
                     The AirGuard™ is a game changer when using a cavitron or a high-speed handpiece.
                   </blockquote>
                 </div>
                 <figcaption className={`mt-5 lg:[@media(max-height:820px)]:mt-3`}>
                   <div className="border-l-2 border-[#4f8ef7] pl-3">
                     <p className="font-semibold">Dr. James Orrington II, DDS</p>
-                    <p className="text-sm text-white/65">Founder · Dentist · Inventor</p>
+                    <p className="text-sm text-navy/60">Founder · Dentist · Inventor</p>
                   </div>
                   <a
                     href="/about"
-                    className={`mt-5 inline-flex items-center gap-2 rounded-full bg-[#ffffff] px-6 py-2.5 text-sm font-semibold text-[#172236] shadow-[0_10px_30px_-12px_#000] transition-transform hover:scale-[1.03] lg:[@media(max-height:820px)]:mt-3`}
+                    className={`mt-5 inline-flex items-center gap-2 rounded-full bg-navy px-6 py-2.5 text-sm font-semibold text-white shadow-[0_10px_30px_-12px_rgba(23,34,54,0.6)] dark:bg-[#ffffff] dark:text-[#172236] transition-transform hover:scale-[1.03] lg:[@media(max-height:820px)]:mt-3`}
                   >
                     His story <ArrowUpRight className="size-4" />
                   </a>
@@ -680,7 +682,7 @@ export function FamilyStory() {
               {proof.map(({ icon: Icon, label }, i) => (
                 <li
                   key={label}
-                  className={`flex items-center justify-center gap-3 px-4 py-3.5 text-[13px] font-medium leading-snug text-navy/85 lg:[@media(max-height:820px)]:py-2.5 ${
+                  className={`flex items-center justify-start gap-3 px-4 py-3.5 text-left text-[13px] font-medium leading-snug text-navy/85 lg:[@media(max-height:820px)]:py-2.5 ${
                     i > 0 ? "max-sm:border-t sm:border-l border-navy/10" : ""
                   }`}
                 >
@@ -697,7 +699,7 @@ export function FamilyStory() {
 
         {/* Dims the frame as Our World opens over it */}
         {pinned && (
-          <motion.div aria-hidden className="pointer-events-none absolute inset-0 z-40 bg-[#0a1222]" style={{ opacity: coverDim }} />
+          <motion.div aria-hidden className="pointer-events-none absolute inset-0 z-40 bg-[var(--home-wash)]" style={{ opacity: coverDim }} />
         )}
       </motion.div>
 

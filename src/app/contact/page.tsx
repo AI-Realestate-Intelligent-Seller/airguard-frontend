@@ -1,4 +1,16 @@
 import type { Metadata } from "next";
 import { ContactPage } from "@/components/company/company-pages";
-export const metadata: Metadata = { title: "Contact Us | AirGuard Health", description: "Contact AirGuard Health for product questions and purchase inquiries. Call (877) 412-3405 or email info@airguardhealth.com." };
-export default function Page() { return <ContactPage/>; }
+
+const title = "Contact AirGuard Health | Quotes, Orders & Partnerships";
+const description = "Contact AirGuard Health about product compatibility, quotes, orders, deliveries, or wholesale. Call (877) 412-3405 or email info@airguardhealth.com.";
+
+export const metadata: Metadata = {
+  title,
+  description,
+  openGraph: { type: "website", title, description, siteName: "AirGuard Health" },
+  twitter: { card: "summary", title, description },
+};
+
+export default function Page() {
+  return <ContactPage />;
+}

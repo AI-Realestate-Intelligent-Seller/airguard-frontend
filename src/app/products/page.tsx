@@ -9,10 +9,14 @@ import { CompareModels } from "@/components/products/compare-models";
 import { FaqSection, ProductsCta } from "@/components/products/proof-faq-cta";
 import { airguardModels, faqs } from "@/data/airguard-models";
 
+const title = "Compare Dental Aerosol Guards | AirGuard XP, MP, LT & CH";
+const description = "Compare AirGuard XP, MP, LT, and CH dental aerosol guards by suction connection, mounting, lighting, and imaging to find the right model for your practice.";
+
 export const metadata: Metadata = {
-  title: "AirGuard Products | XP, MP, LT & CH Chairside Protection",
-  description:
-    "Compare the four AirGuard models: XP with HD camera and magnification, MP with integrated lighting, LT for existing suction and the mounted CH, and request a quote.",
+  title,
+  description,
+  openGraph: { type: "website", title, description, siteName: "AirGuard Health" },
+  twitter: { card: "summary", title, description },
 };
 
 // Structured data for search: the four models and the FAQ answers shown on the page.

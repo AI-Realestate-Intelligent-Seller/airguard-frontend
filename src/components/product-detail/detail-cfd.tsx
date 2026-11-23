@@ -39,8 +39,11 @@ export function DetailCfd({ id }: { id: ModelId }) {
         <div className="flex flex-col">
           <p className={type.eyebrow}>CFD analysis</p>
           <h2 id="cfd-title" className={`mt-3 ${type.h2}`}>
-            Powerful, Uninhibited Airflow
+            Airflow simulations
           </h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+            These computational models illustrate airflow under selected setups. Clinical outcomes require separate testing.
+          </p>
 
           <div role="tablist" aria-label={`${m.name} airflow simulations`} className="mt-8 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-col lg:gap-0 lg:overflow-visible lg:border-b lg:border-navy/10">
             {views.map((view, i) => {

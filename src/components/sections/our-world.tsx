@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useMotionValueEvent, useTransform, type MotionValue } from "motion/react";
 import Image, { type StaticImageData } from "next/image";
 import { ArrowUpRight } from "lucide-react";
@@ -43,7 +43,7 @@ const worldDetails: World[] = [
     count: 4,
     countLabel: "Models",
     summary:
-      "Extra-oral protection that attaches to your existing vacuum, keeping clinicians, staff and patients protected at the source.",
+      "Four chairside aerosol guards, with suction-connected options and a chair-mounted shield.",
     image: airguardImg,
     accent: "#4067b1",
     href: "#airguard-3d",
@@ -67,7 +67,7 @@ const worldDetails: World[] = [
     count: arcaneHerbTeas.length,
     countLabel: "Blends",
     summary:
-      "Whole-herb infusions rooted in traditional Chinese medicine, blended in small batches for sleep, detox, immunity and calm.",
+      "Herbal tea blends inspired by traditional Chinese formulas, packaged in ready-to-steep sachets.",
     image: arcaneHerbImg,
     accent: "#4f8a62",
     href: "#arcane-herbs",
@@ -122,15 +122,67 @@ function CountUp({ to, run }: { to: number; run: boolean }) {
   return <motion.span className="tabular-nums">{shown}</motion.span>;
 }
 
-/** Scroll-driven entry for card `index` of four: it rises in from the wheel's tilt. */
+/**
+ * Scroll-driven entry for card `index` of four, staggered with a little overlap: the card opens
+ * like an aperture from its middle (top and bottom edges part), its photo sharpening out of a
+ * zoomed blur, a thin line of the brand's colour riding each opening edge, then its caption rises.
+ */
 function useCardEntry(show: MotionValue<number>, index: number, reduceMotion: boolean) {
-  const own = useTransform(show, (v) => smooth(v * worlds.length - index));
+  const own = useTransform(show, (v) => smooth(v * 3.4 - index * 0.8));
+  const half = (e: number) => (reduceMotion ? 0 : 50 * (1 - e));
   return {
-    y: useTransform(own, (e) => (reduceMotion ? "0%" : `${((1 - e) * 105).toFixed(2)}%`)),
-    rotate: useTransform(own, (e) => (reduceMotion ? 0 : (1 - e) * (index - 1.5) * 7)),
-    opacity: useTransform(own, (e) => Math.min(1, e * 2.5)),
-    imgScale: useTransform(own, (e) => (reduceMotion ? 1 : 1 + (1 - e) * 0.35)),
+    clipPath: useTransform(own, (e) => (e >= 1 || reduceMotion ? "none" : `inset(${half(e).toFixed(2)}% 0 ${half(e).toFixed(2)}% 0)`)),
+    opacity: useTransform(own, (e) => (reduceMotion ? Math.min(1, e * 2) : Math.min(1, e * 6))),
+    imgScale: useTransform(own, (e) => (reduceMotion ? 1 : 1 + (1 - e) * 0.32)),
+    imgFilter: useTransform(own, (e) =>
+      e >= 1 || reduceMotion ? "none" : `blur(${(10 * (1 - e)).toFixed(2)}px) brightness(${(0.65 + 0.35 * e).toFixed(3)})`
+    ),
+    /** The two light lines on the opening edges: brightest mid-way, gone once the card is open. */
+    edgeTop: useTransform(own, (e) => `${half(e).toFixed(2)}%`),
+    edgeBottom: useTransform(own, (e) => `${half(e).toFixed(2)}%`),
+    edgeOpacity: useTransform(own, (e) => (reduceMotion ? 0 : Math.sin(Math.PI * Math.min(1, e)) * 0.95)),
+    /** The caption rises once the card is mostly open. */
+    captionY: useTransform(own, (e) => (reduceMotion ? 0 : 28 * (1 - smooth((e - 0.55) / 0.45)))),
+    captionOpacity: useTransform(own, (e) => smooth((e - 0.55) / 0.45)),
   };
+}
+
+const COLUMNS = 4;
+/**
+ * The frame opens as four shutters, one per brand, each rising from the bottom with a soft
+ * curved leading edge. They go one after another starting from the side the visitor's pointer
+ * is on (from the middle outward when there is no pointer, e.g. phones), so the opening answers
+ * where they are looking. Returns a clip-path polygon, in % of the frame.
+ */
+function shutterClip(v: number, order: number[]) {
+  const pts: string[] = [];
+  for (let i = 0; i < COLUMNS; i++) {
+    const x0 = (100 / COLUMNS) * i;
+    const w = 100 / COLUMNS;
+    const e = smooth((v - order[i] * 0.14) / 0.58);
+    const top = 100 * (1 - e);
+    // the leading edge bows upward while it rises, and flattens as the shutter lands
+    const sag = 9 * (1 - e) * Math.min(1, e * 5);
+    pts.push(`${x0}% 100%`);
+    for (let k = 0; k <= 6; k++) {
+      const u = k / 6;
+      const y = Math.max(0, top - sag * 4 * u * (1 - u));
+      pts.push(`${(x0 + w * u).toFixed(2)}% ${y.toFixed(2)}%`);
+    }
+    pts.push(`${x0 + w}% 100%`);
+  }
+  return `polygon(${pts.join(", ")})`;
+}
+
+/** Shutter order (0 = first) for a pointer at `px` (0–1 across the screen), or null for none. */
+function shutterOrder(px: number | null) {
+  const idx = Array.from({ length: COLUMNS }, (_, i) => i);
+  const centre = (i: number) => (i + 0.5) / COLUMNS;
+  const from = px ?? 0.5;
+  const ranked = [...idx].sort((a, b) => Math.abs(centre(a) - from) - Math.abs(centre(b) - from));
+  const order = new Array<number>(COLUMNS);
+  ranked.forEach((col, rank) => (order[col] = rank));
+  return order;
 }
 
 /**
@@ -138,7 +190,8 @@ function useCardEntry(show: MotionValue<number>, index: number, reduceMotion: bo
  *  - `reveal` (0 → 1): opens through a circle, showing the "we deal in…" heading. With
  *    `opening="wheel"` the circle tracks the hero's spreading card wheel; with "center" it grows
  *    from nothing at the middle of the screen, like the other section hand-offs;
- *  - `show` (0 → 1): the heading clears and the four cards rise in one by one, all closed;
+ *    `opening="shutters"` opens as four rising shutters, starting from the pointer's side;
+ *  - `show` (0 → 1): the heading clears and the four cards open one by one like apertures, all closed;
  *  - `tour` (0 → 1): only after that do the cards open, one at a time.
  */
 export function OurWorld({
@@ -147,7 +200,7 @@ export function OurWorld({
   tour,
   opening = "wheel",
 }: {
-  opening?: "wheel" | "center";
+  opening?: "wheel" | "center" | "shutters";
   reveal?: MotionValue<number>;
   show?: MotionValue<number>;
   tour?: MotionValue<number>;
@@ -192,7 +245,27 @@ export function OurWorld({
   );
   const headingY = useTransform(showProgress, (sh) => (reduceMotion ? 0 : -60 * smooth((sh * worlds.length) / 0.7)));
   const headingScale = useTransform(progress, (r) => (reduceMotion ? 1 : 0.9 + 0.1 * smooth((r - 0.5) / 0.5)));
+  // Where the pointer is across the screen (for the shutters), and the order locked in as they start.
+  const pointerX = useRef<number | null>(null);
+  const order = useRef<number[] | null>(null);
+  useEffect(() => {
+    if (opening !== "shutters") return;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" || e.pointerType === "pen") pointerX.current = e.clientX / window.innerWidth;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, [opening]);
   const clipPath = useTransform(progress, (v) => {
+    if (opening === "shutters") {
+      if (v <= 0 || typeof window === "undefined") {
+        order.current = null;
+        return "inset(100% 0 0 0)";
+      }
+      if (v >= 1) return "none";
+      order.current ??= shutterOrder(pointerX.current);
+      return shutterClip(v, order.current);
+    }
     if (v >= 1) return "none";
     // Closed (also the server render, so hydration matches).
     if (v <= 0 || typeof window === "undefined") return "circle(0px at 50% 50%)";
@@ -236,23 +309,23 @@ export function OurWorld({
       {/* First thing out of the circle: what the family of brands is about. */}
       <motion.div
         style={{ opacity: headingOpacity, y: headingY, scale: headingScale }}
-        className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center px-6 pt-[72px] text-center"
+        className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center px-6 pt-[72px] text-center max-md:justify-start max-md:pt-[calc(72px+8svh)]" // phones: near the top, so it shows as soon as the frame arrives
       >
         <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#4067b1]/15 bg-white/70 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#4067b1] backdrop-blur-md">
           Our World · {worlds.length} Brands
         </span>
         <h2 className="max-w-[18ch] text-[clamp(2rem,6vw,4.5rem)] font-medium leading-[1.05] tracking-tight text-navy">
-          We deal in{" "}
+          Explore{" "}
           <span className="inline-block min-w-[0.7em] font-bold text-[#4067b1]">
             <CountUp to={worlds.length} run={counting} />
           </span>{" "}
-          product categories of{" "}
+          brands in{" "}
           <span className="bg-[linear-gradient(90deg,#4067b1_0%,#5b80c8_100%)] bg-clip-text font-bold text-transparent">
             Health &amp; Wellness
           </span>
         </h2>
         <p className="mt-5 max-w-md text-base text-navy/60 sm:text-lg">
-          Dental protection, hydrogen wellness, books and botanicals. Scroll to meet each one.
+          Explore dental aerosol guards, King Hydrogen water systems, Arcane Herb teas, and books from Orrington Publishing.
         </p>
       </motion.div>
 
@@ -269,8 +342,7 @@ export function OurWorld({
                 <motion.div
                   key={world.menuId}
                   style={{
-                    y: entries[index].y,
-                    rotate: entries[index].rotate,
+                    clipPath: entries[index].clipPath,
                     opacity: entries[index].opacity,
                   }}
                   role="button"
@@ -297,7 +369,7 @@ export function OurWorld({
                 >
                   <motion.div
                     className="absolute inset-0"
-                    style={{ scale: entries[index].imgScale }}
+                    style={{ scale: entries[index].imgScale, filter: entries[index].imgFilter }}
                   >
                   <Image
                     src={world.image}
@@ -321,6 +393,19 @@ export function OurWorld({
                     )}
                   />
 
+                  {/* light on the aperture's two opening edges, in the brand's colour */}
+                  <motion.span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 z-20 h-[2px]"
+                    style={{ top: entries[index].edgeTop, opacity: entries[index].edgeOpacity, background: `linear-gradient(90deg, transparent, ${world.accent}, #ffffff, ${world.accent}, transparent)`, boxShadow: `0 0 18px 2px ${world.accent}` }}
+                  />
+                  <motion.span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 z-20 h-[2px]"
+                    style={{ bottom: entries[index].edgeBottom, opacity: entries[index].edgeOpacity, background: `linear-gradient(90deg, transparent, ${world.accent}, #ffffff, ${world.accent}, transparent)`, boxShadow: `0 0 18px 2px ${world.accent}` }}
+                  />
+
+                  <motion.div style={{ y: entries[index].captionY, opacity: entries[index].captionOpacity }} className="absolute inset-0 z-10">
                   <div className="pointer-events-none absolute left-4 right-4 top-4 z-10 flex items-center justify-between gap-2">
                     <span className={cn("rounded-md border border-navy/10 bg-white/85 px-2.5 py-1 font-mono text-[11px] tracking-wider text-navy/80 backdrop-blur-md", !isExpanded && "max-md:hidden" /* phones: closed cards are too short for it */)}>
                       0{index + 1}
@@ -414,6 +499,7 @@ export function OurWorld({
                       </div>
                     </div>
                   )}
+                  </motion.div>
                 </motion.div>
               );
             })}

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * "Shop now": adds one AirGuard model to the cart, which slides open. `variant="icon"` is the
- * compact round "+ cart" button (used beside the model name on phones).
+ * broad "+ cart" pill (used beside the model name on phones).
  */
 export function AddToCart({
   id,
@@ -36,12 +36,12 @@ export function AddToCart({
         aria-label={`Add ${m.name} to cart`}
         title="Add to cart"
         className={cn(
-          "inline-flex h-10 shrink-0 items-center justify-center gap-0.5 rounded-full bg-brand-500 px-3 text-white shadow-[0_10px_24px_-12px_rgba(64,103,177,0.85)] transition-colors hover:bg-brand-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400",
+          "inline-flex h-12 min-w-[104px] shrink-0 items-center justify-center gap-1 rounded-full bg-brand-500 px-5 text-white shadow-[0_12px_26px_-12px_rgba(64,103,177,0.85)] transition-colors hover:bg-brand-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400",
           className
         )}
       >
-        <Plus className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
-        <ShoppingCart className="size-4" aria-hidden="true" />
+        <Plus className="size-4" strokeWidth={2.75} aria-hidden="true" />
+        <ShoppingCart className="size-5" aria-hidden="true" />
       </button>
     );
   }

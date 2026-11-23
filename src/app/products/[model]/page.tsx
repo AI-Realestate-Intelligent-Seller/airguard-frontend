@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DetailHero } from "@/components/product-detail/detail-hero";
 import { DetailAnatomy } from "@/components/product-detail/detail-anatomy";
 import { DetailSpecs } from "@/components/product-detail/detail-specs";
-import { DetailClosing, DetailFeatures, DetailRange, DetailResearchLink } from "@/components/product-detail/detail-sections";
+import { DetailChairside, DetailClosing, DetailFeatures, DetailRange, DetailResearchLink } from "@/components/product-detail/detail-sections";
 import { airguardModels, modelById, type ModelId } from "@/data/airguard-models";
 
 /*
@@ -24,10 +24,35 @@ export function generateStaticParams() {
 
 const find = (slug: string) => (slug in modelById ? modelById[slug as ModelId] : null);
 
+const searchCopy = {
+  xp: {
+    title: "AirGuard XP Dental Aerosol Guard with HD Camera",
+    description: "Explore AirGuard XP, a chairside aerosol guard with an HD camera, magnification, integrated LED lighting, and a connection for extra-oral suction.",
+  },
+  mp: {
+    title: "AirGuard MP Dental Aerosol Guard with LED Lighting",
+    description: "See AirGuard MP dimensions and features, including a polycarbonate shield, dimmable LED lighting, and an attachment cuff for compatible extra-oral suction.",
+  },
+  lt: {
+    title: "AirGuard LT Dental Shield for Extra-Oral Suction",
+    description: "See how the reusable AirGuard LT shield fits a compatible extra-oral suction system. Review its PETG construction, dimensions, and included zip tie.",
+  },
+  ch: {
+    title: "AirGuard CH Chair-Mounted Dental Shield",
+    description: "Explore the AirGuard CH shield, its 36-inch flexible arm, and its adjustable clamp. Check the mounting range for a compatible dental chair or work surface.",
+  },
+} satisfies Record<ModelId, { title: string; description: string }>;
+
 export async function generateMetadata({ params }: PageProps<"/products/[model]">): Promise<Metadata> {
   const m = find((await params).model);
   if (!m) return {};
-  return { title: `${m.name} | AirGuard Health`, description: `${m.value} Components and specifications.` };
+  const { title, description } = searchCopy[m.id];
+  return {
+    title,
+    description,
+    openGraph: { type: "website", title, description, siteName: "AirGuard Health" },
+    twitter: { card: "summary", title, description },
+  };
 }
 
 export default function Page({ params }: PageProps<"/products/[model]">) {
@@ -46,6 +71,7 @@ async function ModelDetail({ params }: { params: PageProps<"/products/[model]">[
       <DetailHero id={m.id} />
       <DetailAnatomy id={m.id} />
       <DetailSpecs id={m.id} />
+      <DetailChairside id={m.id} />
       <DetailFeatures id={m.id} />
       <DetailResearchLink id={m.id} />
       <DetailRange id={m.id} />

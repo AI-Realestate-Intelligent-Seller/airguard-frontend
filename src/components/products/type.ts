@@ -8,7 +8,12 @@ export const type = {
   h1: "text-4xl font-medium tracking-tight text-navy md:text-5xl",
   h2: "text-3xl font-medium tracking-tight text-navy md:text-4xl",
   h3: "text-lg font-medium tracking-tight text-navy",
-  body: "text-[15px] leading-relaxed text-muted-foreground",
+  body: "text-base leading-relaxed text-muted-foreground",
   /** Field labels, table headers, meta. */
   label: "text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground",
+} as const;
+
+export const productLayout = {
+  section: "py-16 md:py-24",
+  card: "rounded-2xl border border-border bg-card",
 } as const;

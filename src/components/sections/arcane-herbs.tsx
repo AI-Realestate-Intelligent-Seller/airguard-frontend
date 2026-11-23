@@ -16,8 +16,10 @@ import { EASE } from "@/lib/motion";
  * view (it rises out of the tea the particle story ends in), frames drawn as part of the section. A sachet rises through a
  * splash of water, an old photograph of a family herb shop, then the tea is poured: "Arcane Herbs,
  * Chinese Classical Formulas. Pure herbs, pure healing."
- *  - Upright screens (phones): the film fills the screen; the words and blends follow it.
- *  - Wide screens: the whole film plays in a tall column on the right, beside the words (short
+ * The film always plays in a rounded panel on the home page's one surface (its cream backdrop stays
+ * inside the panel, so the section keeps the page's theme).
+ *  - Upright screens (phones): the panel fills the screen below the bar; the words and blends follow it.
+ *  - Wide screens: the panel is a tall column on the right, beside the words (short
  *    screens leave out the blend pictures, then the three points, so the words always fit).
  */
 const FRAMES = 240;
@@ -43,11 +45,10 @@ function useMedia(query: string) {
 }
 
 /**
- * Draws the film frame for the scroll position. `full`: fills the screen below the site bar (all of
- * the film's words in view) with its top edge carried up behind the bar. Otherwise the canvas is
- * a column already shaped like the film, and the film fills it exactly.
+ * Draws the film frame for the playback position into a rounded panel already shaped like the
+ * film, which the film fills exactly.
  */
-function HerbFilm({ progress, full, still }: { progress: MotionValue<number>; full: boolean; still: boolean }) {
+function HerbFilm({ progress, still }: { progress: MotionValue<number>; still: boolean }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -103,11 +104,11 @@ function HerbFilm({ progress, full, still }: { progress: MotionValue<number>; fu
       H = frame.clientHeight;
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
-      const s = full ? Math.max(W / FILM_W, (H - 72) / FILM_H) : Math.max(W / FILM_W, H / FILM_H);
+      const s = Math.max(W / FILM_W, H / FILM_H);
       box.w = FILM_W * s;
       box.h = FILM_H * s;
       box.x = (W - box.w) / 2;
-      box.y = full ? H - box.h : (H - box.h) / 2;
+      box.y = (H - box.h) / 2;
       dirty = true;
     };
     const ro = new ResizeObserver(resize);
@@ -173,7 +174,7 @@ function HerbFilm({ progress, full, still }: { progress: MotionValue<number>; fu
       io.disconnect();
       ro.disconnect();
     };
-  }, [progress, full, still]);
+  }, [progress, still]);
 
   return (
     <div ref={frameRef} className="absolute inset-0">
@@ -185,7 +186,7 @@ function HerbFilm({ progress, full, still }: { progress: MotionValue<number>; fu
 const points = [
   { icon: Leaf, k: "Whole-herb preservation", v: "Herbs kept whole, never powdered." },
   { icon: Sprout, k: "Geo-authentic", v: "Each herb from where it grows best." },
-  { icon: Droplets, k: "Easy to prepare", v: "100% natural, potent, ready to steep." },
+  { icon: Droplets, k: "Easy to prepare", v: "Ready-to-steep sachets." },
 ];
 
 function HerbWords({ compact = false }: { compact?: boolean }) {
@@ -201,8 +202,7 @@ function HerbWords({ compact = false }: { compact?: boolean }) {
       </h2>
       <p className="mt-2 text-sm uppercase tracking-[0.22em] text-[#2b2620]/60 dark:text-white/55">Chinese Classical Formulas</p>
       <p className="mt-5 text-base leading-[1.75] text-[#2b2620]/75 dark:text-white/70">
-        Small-batch botanical blends, thoughtfully sourced. Every numbered blend arrives as seven resealable
-        sachets, ready to steep. Pure herbs, pure healing.
+        Arcane Herb offers botanical tea blends inspired by traditional Chinese formulas. Each numbered blend comes in seven resealable sachets for steeping.
       </p>
       <ul className={`mt-6 space-y-3 ${compact ? "" : "[@media(max-height:640px)]:hidden"}`}>
         {points.map(({ icon: Icon, k, v }) => (
@@ -281,26 +281,30 @@ export function ArcaneHerbs() {
       id="arcane-herbs"
       theme="light"
       aria-labelledby="arcane-herbs-title"
-      className="relative z-30 overflow-x-clip bg-[#ebe6dc] p-0 md:p-0 lg:p-0 dark:bg-[#1c1a17]"
+      className="relative z-30 overflow-x-clip [background:var(--home-surface)] p-0 md:p-0 lg:p-0"
     >
       {/* The film's words, for screen readers (the film carries them on screen) */}
       <div className="sr-only">
-        <p>Arcane Herbs: Traditional Chinese Medicine. Whole-herb preservation, geo-authenticity.</p>
-        <p>Pure herbs, pure healing. 100% natural, potent and convenient, easy to prepare.</p>
+        <p>Arcane Herbs presents whole-herb blends inspired by traditional Chinese formulas.</p>
       </div>
 
       <div ref={trackRef} className="relative h-[100svh]">
         <div className="sticky top-0 h-[100svh] overflow-hidden">
           {portrait ? (
-            <HerbFilm progress={progress} full still={reduceMotion} />
+            // the film in a rounded panel on the page surface, as large as the screen below the bar allows
+            <div className="flex h-full items-center justify-center px-3 pb-3 pt-[80px]">
+              <div className="relative aspect-[9/16] w-[min(100%,calc((100svh-92px)*9/16))] overflow-hidden rounded-[24px] shadow-[0_24px_60px_-30px_rgba(23,34,54,0.45)] ring-1 ring-navy/10">
+                <HerbFilm progress={progress} still={reduceMotion} />
+              </div>
+            </div>
           ) : (
             <div className="mx-auto grid h-full w-full max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center gap-[4vw] px-5 md:px-10 lg:pr-24">
               <motion.div {...rise(0)} viewport={{ once: true, amount: 0.4 }} className="pt-[72px]">
                 <HerbWords />
               </motion.div>
               {/* the whole film, in a column shaped like it */}
-              <div className="relative mt-[72px] aspect-[9/16] h-[calc(100svh-72px)] overflow-hidden">
-                <HerbFilm progress={progress} full={false} still={reduceMotion} />
+              <div className="relative mt-[72px] aspect-[9/16] h-[calc(100svh-120px)] overflow-hidden rounded-[32px] shadow-[0_24px_60px_-30px_rgba(23,34,54,0.45)] ring-1 ring-navy/10">
+                <HerbFilm progress={progress} still={reduceMotion} />
               </div>
             </div>
           )}

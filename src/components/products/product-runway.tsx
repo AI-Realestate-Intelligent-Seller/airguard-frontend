@@ -61,7 +61,7 @@ const mod = (a: number, m: number) => ((a % m) + m) % m;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Claims register A-001; the other brands use their products-menu blurb. */
-const airguardIntro = "AirGuard offers four models: XP, MP, LT and CH.";
+const airguardIntro = "Compare XP, MP, LT, and CH by suction connection, mounting, lighting, and imaging for your dental operatory.";
 
 /** Until each brand has its own journey here, its pill points to its section on the home page. */
 const brandHome: Record<Exclude<BrandId, "airguard">, string> = {
@@ -430,7 +430,7 @@ export function ProductRunway() {
                 transition={{ duration: 1.4, delay: 0.12, ease: EASE }}
                 className="text-4xl font-medium tracking-tight text-navy md:text-5xl"
               >
-                AirGuard products
+                AirGuard dental aerosol guards
               </motion.h1>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.p
@@ -450,7 +450,7 @@ export function ProductRunway() {
                   className="group inline-flex w-fit items-center gap-2 rounded-full border border-brand-500/25 bg-brand-500/[0.06] py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-brand-600 transition-colors hover:border-brand-500 hover:bg-brand-500 hover:text-white dark:text-brand-300"
                 >
                   <span className="grid size-6 place-items-center rounded-full bg-brand-500 text-[11px] text-white">?</span>
-                  Not sure which? Find your fit in 3 questions
+                  Find your AirGuard model
                   <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </a>
               )}

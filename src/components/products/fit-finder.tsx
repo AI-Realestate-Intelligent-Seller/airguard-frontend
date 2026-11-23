@@ -151,7 +151,7 @@ export function FitFinder() {
             <h2 id="fit-title" className={cn(type.h2, "mt-2")}>
               Which AirGuard fits your operatory?
             </h2>
-            <p className={cn(type.body, "mt-3 max-w-[52ch]")}>Three quick questions. Your match updates with every answer.</p>
+            <p className={cn(type.body, "mt-3 max-w-[52ch]")}>Answer three questions about your setup to narrow the range. Confirm compatibility with our team before ordering.</p>
           </div>
           {/* progress */}
           <div className="flex items-center gap-3" aria-hidden="true">
