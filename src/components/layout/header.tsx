@@ -57,7 +57,7 @@ export function Header() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 -mb-[72px] isolate text-navy transition-[height,background-color,box-shadow] duration-300 ease-out md:-mb-[108px]",
+        "fixed inset-x-0 top-0 z-50 isolate text-navy transition-[height,background-color,box-shadow] duration-300 ease-out",
         scrolled
           ? "h-[60px] md:h-[72px] bg-white/90 shadow-[0_10px_30px_-18px_rgba(23,34,54,0.35)] backdrop-blur-md"
           : "h-[72px] md:h-[108px] bg-transparent",
@@ -154,7 +154,7 @@ export function Header() {
             data-cta=""
             className={cn(
               buttonVariants(),
-              "hidden sm:inline-flex hover:bg-brand-600"
+              "hidden sm:inline-flex hover:bg-brand-600 dark:bg-[#3569d4] dark:text-white dark:hover:bg-[#2b59b8]"
             )}
           >
             {t("Get a quote")}
@@ -183,7 +183,7 @@ export function Header() {
             transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: EASE }}
             // Fills the screen under the header and scrolls on its own, so long
             // product lists stay reachable instead of being clipped by the
-            // fixed-height sticky header.
+            // fixed header.
             className={cn(
               "md:hidden absolute inset-x-0 top-full overflow-y-auto overscroll-contain bg-brand-600 shadow-lg",
               scrolled ? "h-[calc(100dvh-60px)]" : "h-[calc(100dvh-72px)]"

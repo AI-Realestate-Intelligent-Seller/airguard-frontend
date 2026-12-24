@@ -1,3 +1,4 @@
+import { visibleFrames } from "./render-loop";
 import * as THREE from "three";
 
 /*
@@ -267,7 +268,7 @@ export function mountStory(
   const small = innerWidth < 768;
   const count = small ? 2600 : 6500;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "high-performance" });
-  const px = Math.min(devicePixelRatio, small ? 1.5 : 2);
+  const px = Math.min(devicePixelRatio, 1.5); // soft round dots: more pixels only cost frames
   renderer.setPixelRatio(px);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -327,6 +328,7 @@ export function mountStory(
   ro.observe(canvas);
 
   let target = 0;
+  let chapterVel = 0;
   let pointer: THREE.Vector2 | null = null;
   /** The pointer across the canvas, -1 → 1 each way (for the camera's lean); null when away. */
   let lean: { x: number; y: number } | null = null;
@@ -334,23 +336,19 @@ export function mountStory(
   let growTo = 1;
   let growStart = 0;
   let growDur = 0;
-  let visible = true;
-  const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
-  io.observe(canvas);
-
-  let raf = 0;
-  let last = performance.now();
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
-    if (!visible || document.hidden) {
-      last = now;
-      return;
-    }
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
+  const stopFrames = visibleFrames(canvas, (dt, now) => {
     if (!reduced) uniforms.uTime.value += dt;
     const c = uniforms.uChapter.value;
-    uniforms.uChapter.value = reduced ? target : c + (target - c) * Math.min(1, dt * 3);
+    // a critically damped spring: each morph eases out of one form as softly as it eases into the next
+    if (reduced) uniforms.uChapter.value = target;
+    else {
+      const w = 4.2;
+      const decay = Math.exp(-w * dt);
+      const d = c - target;
+      const push = (chapterVel + w * d) * dt;
+      chapterVel = (chapterVel - w * push) * decay;
+      uniforms.uChapter.value = target + (d + push) * decay;
+    }
     const ch = uniforms.uChapter.value;
     const i = Math.min(STAGES - 2, Math.floor(ch));
     uniforms.uA0.value.copy(pal[i][0]);
@@ -359,12 +357,12 @@ export function mountStory(
     uniforms.uB1.value.copy(pal[i + 1][1]);
     uniforms.uMix.value = THREE.MathUtils.smoothstep(ch - i, 0, 1);
     const ptr = uniforms.uPointer.value;
-    if (pointer) ptr.lerp(pointer, Math.min(1, dt * 8));
+    if (pointer) ptr.lerp(pointer, 1 - Math.exp(-dt * 8));
     else ptr.set(99, 99);
     // the bloom unfolding
     if (growDur > 0) {
       const g = Math.min(1, (now - growStart) / (growDur * 1000));
-      uniforms.uGrow.value = growFrom + (growTo - growFrom) * (1 - Math.pow(1 - g, 3));
+      uniforms.uGrow.value = growFrom + (growTo - growFrom) * THREE.MathUtils.smootherstep(g, 0, 1);
       if (g >= 1) growDur = 0;
     }
     // the camera leans a little toward the pointer, for depth
@@ -376,13 +374,13 @@ export function mountStory(
       camera.lookAt(0, 0, 0);
     }
     renderer.render(scene, camera);
-  };
-  raf = requestAnimationFrame(frame);
+  });
 
   return {
     setChapter: (v) => (target = v),
     jump: (v) => {
       target = v;
+      chapterVel = 0;
       uniforms.uChapter.value = v;
     },
     grow: (to, seconds = 0) => {
@@ -413,9 +411,8 @@ export function mountStory(
       uniforms.uPulse.value.set(((x - r.left) / r.width - 0.5) * uniforms.uW.value, -((y - r.top) / r.height - 0.5) * uniforms.uH.value, uniforms.uTime.value);
     },
     dispose: () => {
-      cancelAnimationFrame(raf);
+      stopFrames();
       ro.disconnect();
-      io.disconnect();
       geo.dispose();
       mat.dispose();
       renderer.dispose();

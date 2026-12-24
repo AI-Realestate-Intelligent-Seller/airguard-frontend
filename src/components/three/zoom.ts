@@ -19,7 +19,7 @@ export function makeZoom(
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   const set = (v: number) => {
     goal = clamp(v);
-    if (reduced) factor = goal - 1e-4; // land almost at once
+    if (reduced) factor = goal - 0.001; // land almost at once
   };
   const onWheel = (e: WheelEvent) => {
     if (!e.ctrlKey) return; // trackpad pinches arrive as ctrl + wheel
@@ -52,9 +52,9 @@ export function makeZoom(
     zoomIn: () => set(goal / step),
     zoomOut: () => set(goal * step),
     /** Call each frame, before controls.update(). */
-    update() {
+    update(dt = 1 / 60) {
       if (Math.abs(goal - factor) < 1e-4) return;
-      factor += (goal - factor) * 0.14;
+      factor += (goal - factor) * (reduced ? 1 : 1 - Math.pow(0.86, dt * 60));
       const offset = camera.position.clone().sub(controls.target).setLength(base * factor);
       camera.position.copy(controls.target).add(offset);
     },

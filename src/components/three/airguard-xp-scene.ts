@@ -8,6 +8,7 @@
  * plain wheel), and there is no pan, so page scrolling is never
  * captured. Geometry, materials, LEDs and the display are the prototype's own.
  */
+import { modelFrames } from "./render-loop";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -17,6 +18,8 @@ import { drawOcclusalArch } from "@/lib/draw-occlusal-arch";
 
 export type AirGuardPart = { id: string; name: string; title: string; copy: string };
 export type HoverInfo = { part: AirGuardPart; x: number; y: number } | null;
+
+let archCanvas: HTMLCanvasElement | null = null;
 
 export function mountAirGuard(
   stage: HTMLElement,
@@ -32,8 +35,10 @@ export function mountAirGuard(
     onPick,
     numberedDots = false,
     showLights = false,
+    plainGlass = false,
     lightCycle,
     onLightChange,
+    onReady,
   }: {
     onHover?: (info: HoverInfo) => void;
     /** The page's label element for each part; the scene keeps it pinned to its part. */
@@ -55,10 +60,14 @@ export function mountAirGuard(
     numberedDots?: boolean;
     /** Home page: show the four spotlight beams and the pool of light they cast below the guard, in the LED colour. */
     showLights?: boolean;
+    /** Home page: clear glass without refraction, so the page around the model stays smooth. */
+    plainGlass?: boolean;
     /** Home page: LED colours ("#rrggbb") the lights cycle through on their own, fading between them. */
     lightCycle?: string[];
     /** Called with the index of the colour now showing in lightCycle. */
     onLightChange?: (index: number) => void;
+    /** Compile the shaders in the background first, and call this once the model has been drawn. */
+    onReady?: () => void;
   } = {}
 ) {
 const reduced = reducedMotion;
@@ -72,6 +81,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 768 ? 1.5 : 2)); 
 renderer.setSize(stage.clientWidth, stage.clientHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // reading the shader logs stalls the GPU
 renderer.toneMappingExposure = .86;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -336,13 +346,29 @@ function lightRail(x,z,len,across=false){
   const rail=group(assemblies.lighting);rail.position.set(x,-.081,z);if(across)rail.rotation.y=Math.PI/2;
   rounded(rail,.13,.018,len,channelMetal,0,0,0,.007);
   const count=Math.floor((len-.08)/.115);
-  for(let i=0;i<count;i++){
-    const zz=(i-(count-1)/2)*.115;
-    rounded(rail,.069,.008,.062,shell,0,-.014,zz,.005);
-    emitter(rail,0,-.030,zz,.042,.043);
-    const glow=mesh(new THREE.PlaneGeometry(.16,.16),new THREE.MeshBasicMaterial({map:glowTexture,color:0x4975ff,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,toneMapped:false}),rail,0,-.049,zz);
-    glow.rotation.x=Math.PI/2;glow.castShadow=false;glow.userData.noTint=true;glow.userData.hitPassthrough=true;ledGlows.push(glow);
+  // Each rail has three repeating layers. Keep one pickable mesh per layer.
+  function row(geometry, material, y, flat = false) {
+    const instances = new THREE.InstancedMesh(geometry, material, count);
+    const matrix = new THREE.Matrix4();
+    if (flat) matrix.makeRotationX(Math.PI / 2);
+    for (let i = 0; i < count; i++) {
+      instances.setMatrixAt(i, matrix.setPosition(0, y, (i - (count - 1) / 2) * .115));
+    }
+    instances.userData.partId = rail.userData.partId;
+    instances.receiveShadow = true;
+    rail.add(instances);
+    if (!flat) selectable.push(instances);
+    return instances;
   }
+  const housing = row(new RoundedBoxGeometry(.069,.008,.062,2,.004), shell.clone(), -.014);
+  housing.castShadow = true;
+  const diode = row(new RoundedBoxGeometry(.042,.025,.043,2,.009),
+    new THREE.MeshStandardMaterial({color:0xe4f3ff,emissive:0xe4f3ff,emissiveIntensity:2.6,roughness:.18}), -.030);
+  lightMaterials.push(diode.material);
+  const glow = row(new THREE.PlaneGeometry(.16,.16),
+    new THREE.MeshBasicMaterial({map:glowTexture,color:0x4975ff,transparent:true,opacity:.85,depthWrite:false,
+      side:THREE.DoubleSide,blending:THREE.AdditiveBlending,toneMapped:false}), -.049, true);
+  ledGlows.push(glow);
   const cover=rounded(rail,.135,.009,len-.018,new THREE.MeshPhysicalMaterial({color:0xd0e0ed,emissive:0x315dff,emissiveIntensity:.7,transparent:true,opacity:.26,roughness:.13,depthWrite:false}),0,-.047,0,.004);
   cover.castShadow=false;diffuserMaterials.push(cover.material);
   for(const zz of [-len/2+.035,len/2-.035])screw(rail,0,-.052,zz,true);
@@ -415,10 +441,14 @@ const touchZones=[];
 function roundRectPath(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 // Occlusal-view dentition: two arches of individually shaded teeth.
 // The screen's intra-oral view: an upper arch drawn in code (src/lib/draw-occlusal-arch.ts),
-// rendered once at 2× so it stays sharp when zoomed.
-let archCanvas: HTMLCanvasElement | null = null;
+// rendered at the texture resolution and shared by the hero and anatomy views.
 function archView(){
-  if(!archCanvas){archCanvas=document.createElement('canvas');archCanvas.width=2048;archCanvas.height=1280;drawOcclusalArch(archCanvas.getContext("2d")!,2048,1280)}
+  if (!archCanvas) {
+    archCanvas = document.createElement("canvas");
+    archCanvas.width = 1024;
+    archCanvas.height = 640;
+    drawOcclusalArch(archCanvas.getContext("2d", { willReadFrequently: true })!, 1024, 640);
+  }
   return archCanvas;
 }
 function drawDentition(c,state){
@@ -524,7 +554,7 @@ function syncDevice(){
   stripLights.forEach(l=>{l.color.setHex(mode.hex);l.intensity=power*.65});
   rearDisplay.visible=false;backDetails.visible=true;
   functionLever.rotation.x=.30;
-  drawDisplay();
+  if (variant !== "mp") drawDisplay();
 }
 
 // AirGuard MP: XP's barrier, suction and lighting without the camera / magnification layer.
@@ -580,11 +610,16 @@ function pickAt(clientX, clientY){
 function report(clientX, clientY){
   const id = dragging ? null : pickAt(clientX, clientY);
   setHovered(id);
+  if (!onHover) return;
   const r = renderer.domElement.getBoundingClientRect();
   const part = id && parts.find(p => p.id === id);
   onHover?.(part ? { part: { id: part.id, name: part.name, title: part.title, copy: part.copy }, x: clientX - r.left, y: clientY - r.top } : null);
 }
-const onMove = e => { lastPointer = { x: e.clientX, y: e.clientY }; report(e.clientX, e.clientY); };
+let pointerMoved = false;
+const onMove = e => {
+  lastPointer = { x: e.clientX, y: e.clientY };
+  pointerMoved = !dragging;
+};
 const onLeave = () => { lastPointer = null; setHovered(null); onHover?.(null); };
 renderer.domElement.addEventListener("pointermove", onMove);
 renderer.domElement.addEventListener("pointerleave", onLeave);
@@ -653,10 +688,17 @@ const occluded = {};
 function placeLabels(){
   if (!getLabel) return;
   const w = stage.clientWidth, h = stage.clientHeight;
-  root.updateMatrixWorld(true);
   centre.set(0, .5, -.4).applyMatrix4(root.matrixWorld).project(camera);
   const cx = (centre.x * .5 + .5) * w, cy = (-centre.y * .5 + .5) * h;
-  const checkOcclusion = frameCount++ % 6 === 0;
+  // Batch layout reads before changing the label styles.
+  if (frameCount % 30 === 0) {
+    for (const label of parts.map(p => getLabel(p.id))) {
+      const pill = label?.lastElementChild;
+      if (pill) pillWidths.set(pill, pill.offsetWidth);
+    }
+  }
+  const checkOcclusion = frameCount++ % 12 === 0; // it tests against the whole model
+  const opaque = checkOcclusion ? selectable.filter(m => !beamMeshes.includes(m) && !m.userData.hitPassthrough && m.material.opacity !== 0 && !(m.material.transmission > 0) && !m.material.userData.clear && shown(m)) : [];
   parts.forEach((p, i) => {
     const el = getLabel(p.id);
     const a = anchors[p.id];
@@ -667,7 +709,7 @@ function placeLabels(){
       const dist = camera.position.distanceTo(world);
       toCam.copy(world).sub(camera.position).normalize();
       raycaster.set(camera.position, toCam);
-      const hit = raycaster.intersectObjects(selectable.filter(m => !beamMeshes.includes(m) && !m.userData.hitPassthrough && m.material.opacity !== 0 && !(m.material.transmission > 0) && shown(m)), false)[0];
+      const hit = raycaster.intersectObjects(opaque, false)[0];
       occluded[p.id] = !!hit && hit.distance < dist - .12 && hit.object.userData.partId !== p.id;
     }
     world.project(camera);
@@ -685,7 +727,6 @@ function placeLabels(){
     el.style.setProperty("--ang", Math.atan2(dy, dx).toFixed(4) + "rad");
     // Keep the name inside the stage: slide it in from the edge if it would run off (--px / --py).
     const pill = el.lastElementChild;
-    if (pill && (frameCount % 30 === 1 || !pillWidths.has(pill))) pillWidths.set(pill, pill.offsetWidth);
     const pw = pillWidths.get(pill) || 0;
     const px = dx < 0 ? Math.max(ex, pw + 2) : Math.min(ex, w - pw - 2);
     el.style.setProperty("--px", px.toFixed(1) + "px");
@@ -696,10 +737,6 @@ function placeLabels(){
   });
 }
 
-// Only render while on screen.
-let visible = true;
-const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
-io.observe(stage);
 
 // Home page: the lights cycle through the LED colours (softer, so each hue survives tone mapping).
 const cycle = (lightCycle ?? []).map(h => new THREE.Color(h));
@@ -732,40 +769,58 @@ function stepLights(dt){
   if (showing !== shownLight) { shownLight = showing; onLightChange?.(showing); }
 }
 
-let raf = 0, explode = 0, lastT = performance.now();
-function animate(){
-  raf = requestAnimationFrame(animate);
-  const now = performance.now(), dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
-  if (!visible || document.hidden) return;
+// By default three draws the two sides of a see-through part separately and works out its shaders
+// again for each, every frame. One pass looks the same here; the glass parts are closed solids, so
+// they only need their outsides.
+// `plainGlass`: refracting glass draws the whole scene a second time, and swaps every part's shader
+// to do it, each frame. Ordinary see-through glass halves the cost of a frame.
+scene.traverse(o => {
+  const m = o.material;
+  if (!m || m.side !== THREE.DoubleSide) return;
+  if (m.transmission > 0) {
+    m.side = THREE.FrontSide;
+    if (!plainGlass) return;
+    m.userData.clear = true;
+    m.transmission = 0; m.transparent = true; m.opacity = .5;
+    o.renderOrder = -1; // drawn before the light beams, so it hides those behind it, as real glass here did
+  }
+  if (m.transparent) m.forceSinglePass = true;
+});
+
+let explode = 0;
+const stopFrames = modelFrames(stage, renderer, (dt) => {
   // Pull apart: ease toward the page's value and move each part out along its own offset.
   if (getExplode) {
     const target = Math.max(0, Math.min(1, getExplode()));
+    if (Math.abs(target - explode) > 0.0001) renderer.shadowMap.needsUpdate = true;
     explode = reduced ? target : THREE.MathUtils.damp(explode, target, 7, dt);
     for (const p of parts) assemblies[p.id].position.set(p.offset[0] * explode, p.offset[1] * explode, p.offset[2] * explode);
   }
   if (getFocus) { const f = getFocus(); if (f !== focusId) { focusId = f; refreshTint(); } }
   // While turning by itself, keep the hover label pinned to whatever is now under the pointer.
-  if (controls.autoRotate && lastPointer && !dragging) report(lastPointer.x, lastPointer.y);
+  if ((controls.autoRotate || pointerMoved) && lastPointer && !dragging) {
+    report(lastPointer.x, lastPointer.y);
+    pointerMoved = false;
+  }
   stepLights(dt);
-  zoom.update();
-  controls.update();
+  zoom.update(dt);
+  controls.update(dt);
   renderer.render(scene, camera);
   placeLabels();
-}
-animate();
+}, onReady && { scene, camera, onReady });
 
 const dispose = () => {
   zoom.dispose();
-  cancelAnimationFrame(raf);archCanvas=null;
+  stopFrames();
   window.clearTimeout(resumeTimer);
   sizeObserver.disconnect();
-  io.disconnect();
   controls.dispose();
   renderer.domElement.removeEventListener("pointermove", onMove);
   renderer.domElement.removeEventListener("pointerleave", onLeave);
   renderer.domElement.removeEventListener("pointerdown", onDown);
   renderer.domElement.removeEventListener("pointerup", onUp);
   scene.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry) o.geometry.dispose();
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of mats) { for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); }

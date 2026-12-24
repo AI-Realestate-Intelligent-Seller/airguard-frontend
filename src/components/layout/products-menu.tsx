@@ -172,7 +172,7 @@ export function ProductsMenu({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Container>
               <div className="overflow-hidden rounded-2xl border border-brand-100 bg-white/95 shadow-[0_32px_80px_-24px_rgba(23,34,54,.35)] backdrop-blur-xl">
-                <div className="grid gap-px bg-brand-100 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-px bg-brand-100 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 sm:[&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
                   {productsMenu.map((col) => (
                     <motion.div
                       key={col.id}

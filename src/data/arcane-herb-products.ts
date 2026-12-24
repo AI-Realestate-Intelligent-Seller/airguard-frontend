@@ -108,6 +108,3 @@ export const featuredArcaneHerbTeas: ArcaneHerbTea[] = FEATURED.map((code) => {
   if (!tea) throw new Error(`Unknown Arcane Herb tea code: ${code}`);
   return tea;
 });
-
-/** Where Arcane Herb links go: the home page section (there are no blend pages yet). */
-export const arcaneHerbsHref = "/#arcane-herbs";

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { MessageSquareText, Phone, ShoppingCart } from "lucide-react";
 import { modelById, salesPhone } from "@/data/airguard-models";
 import { BOOK_STORE_URL } from "@/data/book-store";
+import { QDDU_PATH, qddu } from "@/data/quantum-defense";
 import { flyToCart } from "@/lib/fly-to-cart";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
 import { EASE } from "@/lib/motion";
@@ -91,8 +92,21 @@ const ELSEWHERE: Context = {
 };
 
 /** Detail pages (/products/xp …): quote for that model. */
-function contextFor(pathname: string): Context | null {
+function contextFor(pathname: string, brand: string | null): Context | null {
+  if (pathname === "/products") {
+    if (brand === "king-hydrogen") return HOME["aurora-3d"];
+    if (brand === "arcane-herb") return HOME["arcane-herbs"];
+    if (brand === "book-store") return HOME["book-store"];
+  }
   if (pathname.startsWith("/contact")) return null;
+  if (pathname.startsWith(QDDU_PATH) || (pathname === "/products" && brand === "quantum-defense")) {
+    return {
+      title: qddu.code,
+      note: qddu.price === null ? "Price on request" : "Order or ask",
+      primary: { label: "Get a quote", href: quote("quantum-defense"), icon: "ask" },
+      secondary: call,
+    };
+  }
   const model = pathname.match(/^\/products\/(xp|mp|lt|ch)$/)?.[1] as keyof typeof modelById | undefined;
   if (model) {
     const m = modelById[model];
@@ -106,13 +120,14 @@ function contextFor(pathname: string): Context | null {
   return ELSEWHERE;
 }
 
+/** (left out on the narrowest phones, so the product name beside the buttons fits) */
 const Icon = ({ name }: { name: Action["icon"] }) =>
   name === "cart" ? (
-    <ShoppingCart className="size-4" aria-hidden="true" />
+    <ShoppingCart className="size-4 max-[349px]:hidden" aria-hidden="true" />
   ) : name === "call" ? (
-    <Phone className="size-4" aria-hidden="true" />
+    <Phone className="size-4 max-[349px]:hidden" aria-hidden="true" />
   ) : (
-    <MessageSquareText className="size-4" aria-hidden="true" />
+    <MessageSquareText className="size-4 max-[349px]:hidden" aria-hidden="true" />
   );
 
 function ActionButton({ action, primary }: { action: Action; primary?: boolean }) {
@@ -148,6 +163,11 @@ function ActionButton({ action, primary }: { action: Action; primary?: boolean }
 }
 
 export function MobileQuickBar() {
+  return <Suspense fallback={null}><QuickBar /></Suspense>;
+}
+
+function QuickBar() {
+  const brand = useSearchParams().get("brand");
   const pathname = usePathname();
   const reduce = useMotionPreference();
   const t = useT();
@@ -214,7 +234,7 @@ export function MobileQuickBar() {
     };
   }, [isHome]);
 
-  const ctx = isHome ? (section ? HOME[section] : AIRGUARD) : contextFor(pathname);
+  const ctx = isHome ? (section ? HOME[section] : AIRGUARD) : contextFor(pathname, brand);
   const show = !!ctx && scrolled && !footerInView;
 
   return (

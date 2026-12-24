@@ -91,8 +91,8 @@ export function GetInTouch() {
     // A clean panel on the home page's one surface: the words and button beside the team photo.
     <Section id="contact" theme="white" className="relative overflow-hidden py-20 [background:var(--home-bg)] md:py-28">
       <Container>
-        <Reveal blur>
-          <div className="grid items-center gap-8 overflow-hidden rounded-[28px] border border-navy/10 bg-white/70 p-6 shadow-[0_24px_60px_-34px_rgba(23,34,54,0.4)] backdrop-blur-md md:grid-cols-[1fr_1.1fr] md:gap-12 md:p-10 lg:p-12">
+        <Reveal>
+          <div className="grid items-center gap-8 overflow-hidden rounded-[28px] border border-navy/10 bg-white/70 p-6 shadow-[0_24px_60px_-34px_rgba(23,34,54,0.4)] md:grid-cols-[1fr_1.1fr] md:gap-12 md:p-10 lg:p-12">
             <div className="text-center md:text-left">
               <h2 className="text-3xl font-medium leading-tight text-navy md:text-5xl">Get in touch</h2>
               <p className="mt-4 text-base leading-[1.8] text-navy/70">

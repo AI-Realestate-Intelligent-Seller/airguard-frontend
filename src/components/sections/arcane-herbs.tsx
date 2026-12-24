@@ -8,7 +8,10 @@ import { ArrowRight, Droplets, Leaf, Sprout } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
 import { arcaneHerbTeas, featuredArcaneHerbTeas } from "@/data/arcane-herb-products";
-import { EASE } from "@/lib/motion";
+import { filmFrames } from "@/lib/film-frames";
+import { visibleFrames } from "@/components/three/render-loop";
+import { DUR, EASE } from "@/lib/motion";
+import { useRevealDone, useRevealOpen } from "@/components/motion/liquid-reveal";
 
 /*
  * Arcane Herbs, after King Hydrogen (its blends can be prepared with King Hydrogen water),
@@ -57,44 +60,9 @@ function HerbFilm({ progress, still }: { progress: MotionValue<number>; still: b
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!frame || !canvas || !ctx) return;
-    const images: (HTMLImageElement | null)[] = new Array(FRAMES).fill(null);
-    let cancelled = false;
-    let started = false;
     let dirty = true;
-
-    // Coarse to fine, a few at a time; the last frame (the rest pose) first.
-    const order: number[] = [FRAMES - 1];
-    for (const step of [16, 8, 4, 2, 1]) for (let i = 0; i < FRAMES; i += step) if (!order.includes(i)) order.push(i);
-    const load = () => {
-      if (started) return;
-      started = true;
-      let next = 0;
-      const pump = () => {
-        if (cancelled || next >= order.length) return;
-        const i = order[next++];
-        const img = new window.Image();
-        img.decoding = "async";
-        img.src = frameUrl(i);
-        img
-          .decode()
-          .then(() => {
-            if (cancelled) return;
-            images[i] = img;
-            dirty = true;
-          })
-          .catch(() => {})
-          .finally(pump);
-      };
-      for (let k = 0; k < 6; k++) pump();
-    };
-    const nearest = (i: number, dir: 1 | -1) => {
-      for (let d = 0; d < FRAMES; d++) {
-        const j = i + d * dir;
-        if (j < 0 || j >= FRAMES) break;
-        if (images[j]) return images[j];
-      }
-      return null;
-    };
+    const film = filmFrames(FRAMES, frameUrl, () => { dirty = true; });
+    const { images, nearest } = film;
 
     let W = 0, H = 0, dpr = 1;
     const box = { x: 0, y: 0, w: 0, h: 0 };
@@ -115,14 +83,14 @@ function HerbFilm({ progress, still }: { progress: MotionValue<number>; still: b
     ro.observe(frame);
     resize();
 
-    const paint = (img: HTMLImageElement) => {
+    const paint = (img: ImageBitmap) => {
       ctx.drawImage(img, box.x, box.y, box.w, box.h);
-      if (box.y > 0.5) ctx.drawImage(img, 0, 0, img.naturalWidth, 18, box.x, 0, box.w, box.y + 1);
+      if (box.y > 0.5) ctx.drawImage(img, 0, 0, img.width, 18, box.x, 0, box.w, box.y + 1);
     };
     const draw = (pos: number) => {
       const i0 = Math.max(0, Math.min(FRAMES - 1, Math.floor(pos)));
       const frac = pos - i0;
-      const a = nearest(i0, -1) || nearest(i0, 1);
+      const a = nearest(i0);
       if (!a) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1;
@@ -139,38 +107,32 @@ function HerbFilm({ progress, still }: { progress: MotionValue<number>; still: b
 
     // Follow the scroll, and settle gently (~0.28 s) when it stops.
     let shown = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
-    let raf = 0;
-    let last = performance.now();
-    let visible = false;
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      if (!visible) return;
+    const stop = visibleFrames(frame, (dt) => {
       const goal = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
       if (Math.abs(goal - shown) > 0.001) {
         shown += (goal - shown) * (1 - Math.exp(-dt / 0.28));
         if (Math.abs(goal - shown) < 0.004) shown = goal;
         dirty = true;
       }
+      film.seek(shown, still);
       if (dirty) {
         dirty = false;
         draw(shown);
       }
-    };
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) load();
-        visible = e.isIntersecting;
-        if (visible) dirty = true;
-      },
-      { rootMargin: "150% 0px" }
-    );
+    });
+
+    // Warm the first few frames nearby, but paint only in the viewport.
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        shown = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
+        film.seek(shown, still);
+        dirty = true;
+      } else film.clear();
+    }, { rootMargin: "60% 0px" });
     io.observe(frame);
-    raf = requestAnimationFrame(tick);
     return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
+      stop();
+      film.dispose();
       io.disconnect();
       ro.disconnect();
     };
@@ -243,11 +205,14 @@ export function ArcaneHerbs() {
   const reduceMotion = useReducedMotion();
   const portrait = useMedia(PORTRAIT_QUERY);
   const trackRef = useRef<HTMLDivElement>(null);
-  // The film plays by itself once the section is mostly on screen, and again when you come back.
+  // The film plays by itself once the section has opened and is mostly on screen, and again when you come back.
+  const opened = useRevealDone();
+  const opening = useRevealOpen();
   const progress = useMotionValue(0);
   useEffect(() => {
     const el = trackRef.current;
     if (!el || reduceMotion) return;
+    if (!opened) return progress.set(0);
     let run: ReturnType<typeof animate> | null = null;
     const io = new IntersectionObserver(
       ([e]) => {
@@ -265,7 +230,7 @@ export function ArcaneHerbs() {
       run?.stop();
       io.disconnect();
     };
-  }, [progress, reduceMotion]);
+  }, [progress, reduceMotion, opened]);
 
   const rise = (delay = 0) =>
     reduceMotion
@@ -273,7 +238,7 @@ export function ArcaneHerbs() {
       : {
           initial: { opacity: 0, y: 28 },
           whileInView: { opacity: 1, y: 0 },
-          transition: { duration: 0.8, delay, ease: EASE },
+          transition: { duration: DUR.slow, delay, ease: EASE },
         };
 
   return (
@@ -299,7 +264,13 @@ export function ArcaneHerbs() {
             </div>
           ) : (
             <div className="mx-auto grid h-full w-full max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center gap-[4vw] px-5 md:px-10 lg:pr-24">
-              <motion.div {...rise(0)} viewport={{ once: true, amount: 0.4 }} className="pt-[72px]">
+              <motion.div
+                // the words come up as the opening clears, not unseen under its cover
+                initial={rise(0).initial}
+                animate={opening ? rise(0).whileInView : rise(0).initial}
+                transition={rise(0).transition}
+                className="pt-[72px]"
+              >
                 <HerbWords />
               </motion.div>
               {/* the whole film, in a column shaped like it */}

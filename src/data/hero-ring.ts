@@ -7,7 +7,7 @@ import aurora from "../../public/images/site/ring/aurora.webp";
 import monarch from "../../public/images/site/ring/monarch.webp";
 import founder from "../../public/images/site/ring/founder.webp";
 import simplestill from "../../public/images/site/ring/simplestill.webp";
-import kingGuard from "../../public/images/site/ring/king-guard.webp";
+import kingsGuard from "../../public/images/site/ring/kings-guard.webp";
 import reishi from "../../public/images/site/ring/reishi.webp";
 import relaxing from "../../public/images/site/ring/relaxing.webp";
 import liquidAssets from "../../public/images/site/books/featured/liquid-assets.webp";
@@ -54,6 +54,6 @@ export const ringCards: RingCard[] = [
   { id: "ch", brand: "airguard", src: ch, title: "AirGuard™ CH", note: "Compact", description: "AirGuard CH is a reusable chairside shield with a flexible arm and a clamp for compatible dental chairs or work surfaces.", href: "/products/ch" },
   { id: "simplestill", brand: "king-hydrogen", src: simplestill, title: "SimpleStill", note: "Water distillation", description: "A brushed stainless cabinet with a plain door, a simple switch and a jar with a blue screw lid.", href: "/#aurora-3d" },
   { id: "relaxing", brand: "arcane-herb", src: relaxing, title: "Relaxing", note: "Herbal blend · 7 sachets", description: "An Arcane Herb botanical tea blend inspired by traditional Chinese formulas, in seven resealable sachets for steeping.", href: "/#arcane-herbs" },
-  { id: "king-guard", brand: "king-hydrogen", src: kingGuard, title: "King Guard", note: "Demo render", description: "A gunmetal cabinet whose door reports its own state: a status light glows green when closed and amber when open. Illustrative model.", href: "/#aurora-3d" },
+  { id: "king-guard", brand: "king-hydrogen", src: kingsGuard, title: "King’s Guard", note: "Mirror-polished gold", description: "A mirror-polished gold cabinet with two full doors: the crest on the left, large line artwork on the right.", href: "/#aurora-3d" },
   { id: "30-dias", brand: "books", src: treintaDias, title: "30 Días", note: "Edición en español", description: "The Spanish edition of 30 Days: Guarantee you will improve, by Dr. James Orrington.", href: "/#book-store" },
 ];

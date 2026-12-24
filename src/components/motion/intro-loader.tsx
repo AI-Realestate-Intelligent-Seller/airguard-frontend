@@ -5,11 +5,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 /*
  * Cinematic intro, ported from airguard-cinematic-demo.html.
  *
- * Timeline (seconds): a glowing helix spins (0–2.8), unwinds into a line
+ * Timeline (seconds; played from START_AT): a glowing helix spins (0–2.8), unwinds into a line
  * (2.8–4.2), the line splits to frame the AirGuard logo (3.8–5.0), a flare
- * blooms (5.7–6.4), then the overlay lifts away and the page sharpens into view.
+ * blooms (5.7–6.4), then the overlay fades away over the page.
  *
- * Plays on every page load, with no skip. Visitors who ask their system for
+ * Plays once per session and can be skipped. Visitors who ask their system for
  * reduced motion go straight to the page.
  */
 
@@ -24,15 +24,18 @@ const COLORS = {
 };
 
 const INTRO_SECONDS = 6.65;
-const REVEAL_MS = 2000;
+const REVEAL_MS = 1300; // the overlay's fade (.ag-intro.is-done in globals.css)
 
-// The ending is eased out: once the logo is fully in (5.0s) it holds for a
-// moment, then the line retracts, flare and lift-off play ~40% slower.
+// Played in about 5.3 s: it comes in part way through the helix's spin, and once the logo is fully
+// in (5.0 on the timeline) it holds for a moment before the line retracts and the flare blooms.
+const START_AT = 1.9;
 const LOGO_IN = 5.0;
-const LOGO_HOLD = 0.6;
-const TAIL_SPEED = 0.7;
-const timeline = (t: number) =>
-  t < LOGO_IN ? t : t < LOGO_IN + LOGO_HOLD ? LOGO_IN : LOGO_IN + (t - LOGO_IN - LOGO_HOLD) * TAIL_SPEED;
+const LOGO_HOLD = 0.5;
+const TAIL_SPEED = 0.95;
+const timeline = (elapsed: number) => {
+  const t = START_AT + elapsed;
+  return t < LOGO_IN ? t : t < LOGO_IN + LOGO_HOLD ? LOGO_IN : LOGO_IN + (t - LOGO_IN - LOGO_HOLD) * TAIL_SPEED;
+};
 
 type Phase = 'intro' | 'reveal' | 'done';
 
@@ -71,19 +74,21 @@ export function IntroLoader({
     } catch {
       /* private mode: the intro just plays again */
     }
-    if (seen || reduced || !canvas || !ctx) {
+    // If startup took longer than the CSS fallback, don't cover the page again.
+    if (seen || reduced || !canvas || !ctx || getComputedStyle(canvas).visibility === 'hidden') {
       // Nothing to play: show the page on the next frame
       const id = requestAnimationFrame(() => setPhase('done'));
       return () => cancelAnimationFrame(id);
     }
 
+    root.classList.add('ag-intro-running');
     const prevOverflow = root.style.overflow;
     root.style.overflow = 'hidden';
 
     let w = 0;
     let h = 0;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5); // it is all soft glow
       w = window.innerWidth;
       h = Math.max(window.innerHeight, 1);
       canvas.width = Math.round(w * dpr);
@@ -102,7 +107,7 @@ export function IntroLoader({
       const radius = (mobile ? 95 : 130) * Math.min(scale * 1.19, 1);
       const height = (mobile ? 230 : 355) * Math.min(scale * 1.08, 1);
       const morph = smooth((t - 2.77) / 1.22);
-      const opacity = 1 - smooth((t - 4.24) / 0.6);
+      const opacity = smooth((t - START_AT) / 0.4) * (1 - smooth((t - 4.24) / 0.6)); // fades in, then out
       const drift = t * 0.7;
 
       // Helix that unwinds into a flat line
@@ -145,11 +150,23 @@ export function IntroLoader({
             ctx.lineTo(b.x, b.y);
           }
           ctx.strokeStyle = grad;
+          const alpha = opacity * (front ? 1 : 0.48);
+          const thin = 1 - 0.69 * morph;
+          if (glowPass) {
+            // the halo: a few wide, faint strokes (a large shadow blur here costs most of a frame)
+            for (const [width, a] of [[46, 0.045], [34, 0.07], [23, 0.13]]) {
+              ctx.lineWidth = width * thin + 2.3 * morph;
+              ctx.globalAlpha = alpha * a;
+              ctx.stroke();
+            }
+            return;
+          }
           ctx.shadowColor = front ? COLORS.glowFront : COLORS.glowBack;
-          ctx.shadowBlur = glowPass ? 34 : 16;
-          ctx.lineWidth = (glowPass ? 24 : 10.5) * (1 - 0.69 * morph) + 2.3 * morph;
-          ctx.globalAlpha = opacity * (front ? 1 : 0.48) * (glowPass ? 0.3 : 0.94);
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 10.5 * thin + 2.3 * morph;
+          ctx.globalAlpha = alpha * 0.94;
           ctx.stroke();
+          ctx.shadowBlur = 0;
         };
         strand(false, true);
         strand(false, false);
@@ -216,10 +233,11 @@ export function IntroLoader({
       cancelAnimationFrame(raf);
       removeSkip();
       setPhase('reveal');
-      // a skip hands the scroll back at once; the page still sharpens into view
+      // a skip hands the scroll back at once; the overlay still fades
       if (skipped) root.style.overflow = prevOverflow;
       timer = window.setTimeout(() => {
         root.style.overflow = prevOverflow;
+        root.classList.remove('ag-intro-running');
         setPhase('done');
       }, REVEAL_MS);
     };
@@ -242,6 +260,7 @@ export function IntroLoader({
 
     return () => {
       cancelAnimationFrame(raf);
+      root.classList.remove('ag-intro-running');
       clearTimeout(timer);
       removeSkip();
       window.removeEventListener('resize', resize);

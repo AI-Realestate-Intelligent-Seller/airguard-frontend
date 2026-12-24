@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
+import { mountWhenSettled } from "@/components/three/render-loop";
+import { donePreparing } from "@/lib/stage-work";
 import { ModelSkeleton } from "@/components/three/model-skeleton";
 import Link from "next/link";
 import { Hand, MessageSquareText, Minus, MousePointer2, Plus } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
-import { EASE } from "@/lib/motion";
+import { DUR, EASE } from "@/lib/motion";
+import { EDITIONS, type EditionId } from "@/data/king-hydrogen";
 import { useRevealOpen } from "@/components/motion/liquid-reveal";
 
 /*
@@ -17,9 +20,9 @@ import { useRevealOpen } from "@/components/motion/liquid-reveal";
  * Light in light mode (like the AirGuard XP section); dark mode sets it in a misty studio like the
  * Aurora's product film. A plain section: its content fades up.
  *
- * Five editions share the Aurora's cabinet, so one scene shows them all (aurora-scene.ts
- * `edition`), each finished and lit as its product photo. King Guard has no product photo or
- * price yet, so its model is illustrative: its door-state idea, a status light and an opening door.
+ * Four editions share the Aurora's cabinet, so one scene shows them all (aurora-scene.ts
+ * `edition`), each finished and lit as its product photo. The King's Guard is a cabinet of its own:
+ * the same scene shows its gold model instead.
  */
 
 /** Part names and one-liners, in the scene's label order (aurora-scene.ts). */
@@ -34,101 +37,22 @@ const PARTS = [
   { id: "handle", name: "Side handle", line: "Recessed flush pull." },
 ];
 
-type EditionId = "aurora" | "founder" | "monarch" | "simplestill" | "kingguard";
-
-/** The editions: names and notes as in the products menu; the rest describes each product photo. */
-const EDITIONS: {
-  id: EditionId;
-  /** Name in the products menu and the contact form. */
-  name: string;
-  short: string;
-  note: string;
-  copy: string;
-  /** Parts this edition doesn't have (no label for them). */
-  hidden: string[];
-  rename?: Record<string, { name: string; line: string }>;
-  highlights: { k: string; v: string }[];
-}[] = [
-  {
-    id: "aurora",
-    name: "Aurora Edition",
-    short: "Aurora",
-    note: "Illuminated glass, engraved crest",
-    copy: "Matte-black steel, an etched glass jar lit blue from above, a brass spigot and machined controls.",
-    hidden: [],
-    highlights: [
-      { k: "Etched glass jar", v: "Clear water, rising bubbles" },
-      { k: "Brass spigot", v: "Pour straight from the unit" },
-      { k: "Rotary controls", v: "M, Timer, S and Bluetooth®" },
-    ],
-  },
-  {
-    id: "founder",
-    name: "Founder Edition",
-    short: "Founder",
-    note: "The original numbered run",
-    copy: "The same matte-black cabinet and crest, with a clear etched jar and a gold spigot.",
-    hidden: [],
-    rename: { jar: { name: "Etched glass jar", line: "Clear threaded glass." }, spigot: { name: "Gold spigot", line: "Lever valve and pour spout." } },
-    highlights: [
-      { k: "Etched glass jar", v: "Clear glass, rising bubbles" },
-      { k: "Gold spigot", v: "Pour straight from the unit" },
-      { k: "Rotary controls", v: "M, Timer, S and Bluetooth®" },
-    ],
-  },
-  {
-    id: "monarch",
-    name: "The Monarch",
-    short: "Monarch",
-    note: "Full-spectrum flagship",
-    copy: "The bay becomes a column of full-spectrum light behind two honeycomb grilles, under the same controls.",
-    hidden: ["jar", "spigot"],
-    highlights: [
-      { k: "Full-spectrum bay", v: "Bars of colour behind the grilles" },
-      { k: "Honeycomb grilles", v: "Two round grilles" },
-      { k: "Rotary controls", v: "M, Timer, S and Bluetooth®" },
-    ],
-  },
-  {
-    id: "simplestill",
-    name: "SimpleStill",
-    short: "SimpleStill",
-    note: "Practical dental water distillation",
-    copy: "A brushed stainless cabinet with a plain door, a simple switch and a jar with a blue screw lid.",
-    hidden: ["dial", "buttons"],
-    rename: {
-      door: { name: "Cabinet door", line: "Plain brushed-steel door." },
-      jar: { name: "Lidded jar", line: "Clear jar with a blue screw lid." },
-      spigot: { name: "Spigot", line: "White pour spout." },
-    },
-    highlights: [
-      { k: "Stainless cabinet", v: "Brushed steel throughout" },
-      { k: "Lidded jar", v: "Blue screw lid, front spout" },
-      { k: "Simple switch", v: "One switch on the front" },
-    ],
-  },
-  {
-    // No product photo or price yet: an illustrative model of its door-state experience.
-    id: "kingguard",
-    name: "King Guard",
-    short: "King Guard",
-    note: "Interactive door-state experience",
-    copy: "A gunmetal cabinet whose door reports its own state: a status light beside it glows green when closed and amber when open. Tap the door, or the button, to open or close it.",
-    hidden: [],
-    rename: { door: { name: "Guarded door", line: "Status light: green closed, amber open." } },
-    highlights: [
-      { k: "Door-state light", v: "Green closed · amber open" },
-      { k: "Interactive door", v: "Tap to open or close" },
-      { k: "Rotary controls", v: "M, Timer, S and Bluetooth®" },
-    ],
-  },
-];
+/*
+ * Time with it: on large screens the section stays on screen for HOLD_SVH of scrolling. First it is
+ * simply there; then the scroll presents its main parts in turn, the model turning to each and its
+ * label lighting up; then it rests again before the page moves on.
+ */
+const HOLD_SVH = 240;
+const TOUR = ["jar", "spigot", "dial", "door"];
+const TOUR_FROM = 0.2;
+const TOUR_TO = 0.9;
 
 /** The Aurora scene's chunk, fetched once the page is idle so the model is built before the drop lands. */
 let auroraScene: Promise<typeof import("@/components/three/aurora-scene")> | null = null;
 const loadAuroraScene = () => (auroraScene ??= import("@/components/three/aurora-scene"));
 
-export function Aurora3D() {
+/** @param hold keep it on screen for the scroll tour (the home page) */
+export function Aurora3D({ hold = false }: { hold?: boolean }) {
   const reduceMotion = useReducedMotion();
   const [editionId, setEditionId] = useState<EditionId>("aurora");
   const edition = EDITIONS.find((e) => e.id === editionId)!;
@@ -142,9 +66,7 @@ export function Aurora3D() {
   };
   const stageRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const viewRef = useRef<{ zoomIn: () => void; zoomOut: () => void; highlight: (id: string | null) => void; toggleDoor?: () => void } | null>(null);
-  /** King Guard: whether its cabinet door is open. */
-  const [doorOpen, setDoorOpen] = useState(false);
+  const viewRef = useRef<{ zoomIn: () => void; zoomOut: () => void; highlight: (id: string | null) => void; tour: (ids: string[], at: number | null) => void } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -171,62 +93,94 @@ export function Aurora3D() {
     };
   }, []);
 
-  // three.js runs only in the browser; the model mounts while the section is still a few screens away.
+  // Leave the poster in place during fast scrolling.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    let cleanup: ((() => void) & { zoomIn: () => void; zoomOut: () => void; highlight: (id: string | null) => void; toggleDoor?: () => void }) | undefined;
+    let cleanup: ((() => void) & { zoomIn: () => void; zoomOut: () => void; highlight: (id: string | null) => void; tour: (ids: string[], at: number | null) => void }) | undefined;
     let cancelled = false;
-    const io = new IntersectionObserver(
-      async ([e]) => {
-        if (!e.isIntersecting || cleanup) return;
-        io.disconnect();
-        try {
-          const { mountAurora } = await loadAuroraScene();
-          if (cancelled) return;
-          cleanup = mountAurora(stage, {
-            getLabel: (id) => labelRefs.current[id] ?? null,
-            reducedMotion: reduceMotion,
-            onPick: setPicked,
-            edition: editionId,
-            onDoorState: setDoorOpen,
-          });
-          viewRef.current = cleanup;
-          setReady(true);
-        } catch (err) {
-          console.error("Aurora 3D view failed to load", err);
-          setFailed(true);
-        }
-      },
-      { rootMargin: "250% 0px" }
-    );
-    io.observe(stage);
+    const cancelMount = mountWhenSettled(stage, async () => {
+      try {
+        const { mountAurora, KINGS_GUARD_PLACE } = await loadAuroraScene();
+        const cabinet = editionId === "kingguard" ? await (await import("@/components/three/king-hydrogen-scene")).loadKingsGuard(KINGS_GUARD_PLACE) : undefined;
+        if (cancelled) return;
+        cleanup = mountAurora(stage, {
+          getLabel: (id) => labelRefs.current[id] ?? null,
+          reducedMotion: reduceMotion,
+          onPick: setPicked,
+          edition: editionId,
+          cabinet,
+          onReady: () => !cancelled && setReady(true),
+        });
+        viewRef.current = cleanup;
+      } catch (err) {
+        console.error("Aurora 3D view failed to load", err);
+        donePreparing(stage);
+        setFailed(true);
+      }
+      // From 4.6 screens away: the Genesis story is 4.6 screens tall, so this comes into range just as
+      // the Health → Wellness curtain has covered the screen, and the curtain waits for it.
+    }, "460% 0px");
     return () => {
       cancelled = true;
-      io.disconnect();
+      cancelMount();
       viewRef.current = null;
       cleanup?.();
     };
   }, [reduceMotion, editionId]);
 
+  // The scroll tour (see HOLD_SVH).
+  const holdRef = useRef<HTMLDivElement>(null);
+  const pinRef = useRef<HTMLDivElement>(null);
+  const [pinTop, setPinTop] = useState(0);
+  // Pinned by its bottom edge, so on a short screen all of it is seen before it holds.
+  useEffect(() => {
+    const el = pinRef.current;
+    if (!el) return;
+    const measure = () => setPinTop(Math.min(0, window.innerHeight - el.offsetHeight));
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  const { scrollYProgress: held } = useScroll({ target: holdRef, offset: ["start end", "end end"] });
+  // Straight to the scene, without rendering the section again: it runs on every scrolled frame.
+  const playTour = useCallback((v: number) => {
+    if (reduceMotion || !holdRef.current?.offsetHeight) return; // no hold on phones
+    pinRef.current?.toggleAttribute("data-pinned", v > 0 && v < 1);
+    const hidden = EDITIONS.find((e) => e.id === editionId)!.hidden;
+    const ids = TOUR.filter((id) => !hidden.includes(id));
+    const at = (v - TOUR_FROM) / (TOUR_TO - TOUR_FROM);
+    viewRef.current?.tour(ids, at >= 0 && at < 1 ? at * ids.length : null);
+  }, [reduceMotion, editionId]);
+  useMotionValueEvent(held, "change", playTour);
+  useEffect(() => {
+    if (ready) playTour(held.get()); // a model that arrives (or changes) partway through
+  }, [ready, held, playTour]);
+
   // The entrance waits for the section to open (it opens like water where the Genesis drop
   // lands): the model rises out of the splash, then the words follow, one line after another.
   const open = useRevealOpen();
-  const copyList = { hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.25 } } };
+  const copyList = { hidden: {}, show: { transition: { staggerChildren: 0.14, delayChildren: 0.5 } } };
   const item = reduceMotion
     ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.4 } } }
     : {
-        hidden: { opacity: 0, y: 22, filter: "blur(6px)" },
-        show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.8, ease: EASE } },
+        hidden: { opacity: 0, y: 22 },
+        show: { opacity: 1, y: 0, transition: { duration: 1.2, ease: EASE } },
       };
   const modelIn = reduceMotion
     ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.4 } } }
     : {
-        hidden: { opacity: 0, scale: 0.84, y: 48, filter: "blur(10px)" },
-        show: { opacity: 1, scale: 1, y: 0, filter: "blur(0px)", transition: { duration: 1.2, ease: EASE } },
+        hidden: { opacity: 0, scale: 0.9, y: 40 },
+        show: { opacity: 1, scale: 1, y: 0, transition: { duration: 2, ease: EASE } },
       };
 
   return (
+    <div className="relative">
+    <div ref={pinRef} className={hold ? "lg:sticky" : undefined} style={hold ? { top: pinTop } : undefined}>
     <Section
       id="aurora-3d"
       theme="light"
@@ -300,13 +254,14 @@ export function Aurora3D() {
         >
           <div
             ref={stageRef}
+            data-pause-on-scroll=""
             id="aurora-stage"
             role="img"
             aria-label={`Interactive 3D model of the King Hydrogen ${edition.name}, labelled: ${parts.map((p) => p.name.toLowerCase()).join(", ")}. Drag to turn it. Illustrative model.`}
             className="absolute inset-0"
           />
 
-          {/* Part labels: positioned every frame by the scene (CSS variables), hidden until it runs */}
+          {/* Part labels: positioned every frame by the scene (`translate`), hidden until it runs */}
           <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${ready ? "opacity-100" : "opacity-0"}`}>
             {parts.map((p, i) => (
               <div
@@ -317,14 +272,14 @@ export function Aurora3D() {
                 className="group/label absolute left-0 top-0 transition-opacity duration-300 data-[hidden=1]:opacity-30"
               >
                 {/* dot on the part */}
-                <span className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-500 ring-[3px] ring-white shadow-[0_0_0_6px_rgba(64,103,177,0.18)] dark:bg-[#4f86ff] dark:ring-[#0d1119] dark:shadow-[0_0_0_6px_rgba(79,134,255,0.25)] [left:var(--ax)] [top:var(--ay)] group-data-[active=1]/label:scale-125 max-sm:grid max-sm:size-5 max-sm:place-items-center max-sm:text-[10px] max-sm:font-bold max-sm:leading-none max-sm:text-white">
+                <span className="absolute size-2.5 rounded-full bg-brand-500 ring-[3px] ring-white shadow-[0_0_0_6px_rgba(64,103,177,0.18)] dark:bg-[#4f86ff] dark:ring-[#0d1119] dark:shadow-[0_0_0_6px_rgba(79,134,255,0.25)] left-0 top-0 [will-change:translate] group-data-[active=1]/label:scale-125 max-sm:grid max-sm:size-5 max-sm:place-items-center max-sm:text-[10px] max-sm:font-bold max-sm:leading-none max-sm:text-white">
                   <span className="sm:hidden">{i + 1}</span>
                 </span>
                 {/* leader line */}
-                <span className="absolute h-px origin-left max-sm:hidden max-sm:group-data-[active=1]/label:block bg-brand-500/70 dark:bg-[#6f9bff]/70 [left:var(--ax)] [top:var(--ay)] [width:var(--len)] [rotate:var(--ang)]" />
+                <span className="absolute h-px origin-left max-sm:hidden max-sm:group-data-[active=1]/label:block bg-brand-500/70 dark:bg-[#6f9bff]/70 left-0 top-0 [will-change:translate,rotate]" />
                 {/* name pill, on the outer side of the line's end */}
-                <span className="absolute -translate-y-1/2 max-sm:hidden max-sm:group-data-[active=1]/label:block [left:var(--px,var(--ex))] [top:var(--py,var(--ey))] group-data-[side=left]/label:-translate-x-full">
-                  <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] backdrop-blur-md transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/15 dark:bg-[#121826]/85 dark:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.8)] dark:group-data-[active=1]/label:border-[#4f86ff] dark:group-data-[active=1]/label:bg-[#2557f2]">
+                <span className="absolute left-0 top-0 [will-change:translate] max-sm:hidden max-sm:group-data-[active=1]/label:block">
+                  <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/15 dark:bg-[#121826]/85 dark:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.8)] dark:group-data-[active=1]/label:border-[#4f86ff] dark:group-data-[active=1]/label:bg-[#2557f2]!">
                     <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-navy group-data-[active=1]/label:text-white dark:text-white">{p.name}</span>
                     <span className="hidden text-xs leading-snug text-white/85 group-data-[active=1]/label:block">{p.line}</span>
                   </span>
@@ -336,30 +291,15 @@ export function Aurora3D() {
           {/* Loading skeleton / fallback */}
           <AnimatePresence>
             {!ready && (
-              <motion.div initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="absolute inset-0">
+              <motion.div initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.base }} className="absolute inset-0">
                 <ModelSkeleton failed={failed} />
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* King Guard: the door's state, and a way to open or close it */}
-          {ready && editionId === "kingguard" && (
-            <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/80 bg-white/80 py-1 pe-1 ps-3 text-sm text-navy shadow-[0_10px_24px_-14px_rgba(23,34,54,0.5)] backdrop-blur-md dark:border-white/15 dark:bg-[#121826]/85 dark:text-white">
-              <span aria-hidden="true" className="size-2.5 rounded-full transition-colors duration-500" style={{ backgroundColor: doorOpen ? "#ffb347" : "#37d67a", boxShadow: `0 0 10px ${doorOpen ? "#ffb347" : "#37d67a"}` }} />
-              <span aria-live="polite">{doorOpen ? "Door open" : "Door closed"}</span>
-              <button
-                type="button"
-                onClick={() => viewRef.current?.toggleDoor?.()}
-                className="rounded-full bg-navy px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-500 dark:bg-white dark:text-navy"
-              >
-                {doorOpen ? "Close door" : "Open door"}
-              </button>
-            </div>
-          )}
-
           {/* Zoom in / out */}
           {ready && (
-            <div className="absolute right-2 top-2 z-10 flex flex-col overflow-hidden rounded-full border backdrop-blur-md lg:right-16 2xl:right-2 border-white/80 bg-white/70 text-navy/70 dark:border-white/15 dark:bg-white/5 dark:text-white/80">
+            <div className="absolute right-2 top-2 z-10 flex flex-col overflow-hidden rounded-full border lg:right-16 2xl:right-2 border-white/80 bg-white/90 text-navy/70 dark:border-white/15 dark:bg-[#16223a]/90 dark:text-white/80">
               <button
                 type="button"
                 onClick={() => viewRef.current?.zoomIn()}
@@ -385,7 +325,7 @@ export function Aurora3D() {
           {/* How to interact */}
           {ready && (
             <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center">
-              <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/70 px-4 py-2 text-xs text-navy/70 backdrop-blur-md dark:border-white/15 dark:bg-white/5 dark:text-white/70">
+              <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2 text-xs text-navy/70 dark:border-white/15 dark:bg-[#16223a]/90 dark:text-white/70">
                 <span className="inline-flex items-center gap-1.5">
                   <Hand className="size-3.5" aria-hidden="true" /> Drag to turn
                 </span>
@@ -423,5 +363,8 @@ export function Aurora3D() {
         </ol>
       </div>
     </Section>
+    </div>
+    {hold && !reduceMotion && <div ref={holdRef} aria-hidden="true" className="hidden lg:block" style={{ height: `${HOLD_SVH}svh` }} />}
+    </div>
   );
 }

@@ -40,13 +40,13 @@ export default function Home() {
         line="Explore King Hydrogen water distillers and hydrogen-water systems."
         next={
           <>
-            {/* Before King Hydrogen (plays by itself): atoms → water molecules → DNA → a drop that falls into King Hydrogen */}
+            {/* Before King Hydrogen (played by the scroll): atoms → water molecules → DNA → a drop that falls into King Hydrogen */}
             <GenesisStory />
             {/* King Hydrogen opens in ripples from where the drop lands */}
             <DropReveal>
-              <Aurora3D />
+              <Aurora3D hold />
             </DropReveal>
-            {/* King Hydrogen → Arcane Herb (plays by itself): seeds emerge from the centre, swirl, steep and bloom, then drop into Arcane Herb */}
+            {/* King Hydrogen → Arcane Herb (played by the scroll): a bud unfolds into a flower, and its petals fall into Arcane Herb */}
             <InfusionStory />
             <Handoff
               eyebrow="Orrington Publishing"

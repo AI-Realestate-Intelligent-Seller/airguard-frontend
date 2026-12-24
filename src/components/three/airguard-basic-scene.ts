@@ -7,6 +7,7 @@
  * Same studio lighting and materials as the XP scene; drag to turn, it turns slowly by itself;
  * no zoom or pan so page scrolling is never captured. Proportions are illustrative.
  */
+import { modelFrames } from "./render-loop";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -315,9 +316,6 @@ export function mountBasicModel(
   ro.observe(stage);
   resize();
 
-  let visible = true;
-  const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
-  io.observe(stage);
   // Highlight: the focused part's surfaces glow faintly in brand blue.
   const TINT = new THREE.Color(0x4067b1);
   let tinted: string | null = null;
@@ -385,17 +383,11 @@ export function mountBasicModel(
     }
   };
 
-  let raf = 0;
   let explode = 0;
-  let last = performance.now();
-  const loop = () => {
-    raf = requestAnimationFrame(loop);
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    if (!visible || document.hidden) return;
+  const stopFrames = modelFrames(stage, renderer, (dt) => {
     if (getExplode) {
       const t = Math.max(0, Math.min(1, getExplode()));
+      if (Math.abs(t - explode) > 0.0001) renderer.shadowMap.needsUpdate = true;
       explode = reducedMotion ? t : THREE.MathUtils.damp(explode, t, 7, dt);
       for (const [id, g] of groups) {
         const o = offsets[id];
@@ -403,19 +395,17 @@ export function mountBasicModel(
       }
     }
     if (getFocus) tint(getFocus());
-    controls.update();
+    controls.update(dt);
     renderer.render(scene, camera);
     placeLabels();
-  };
-  loop();
+  });
 
   return () => {
-    cancelAnimationFrame(raf);
+    stopFrames();
     renderer.domElement.removeEventListener("pointerdown", onDown);
     renderer.domElement.removeEventListener("pointerup", onUp);
     window.clearTimeout(resume);
     ro.disconnect();
-    io.disconnect();
     controls.dispose();
     scene.traverse((o) => {
       const m = o as THREE.Mesh;

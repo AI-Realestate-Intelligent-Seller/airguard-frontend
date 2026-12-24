@@ -1,86 +1,69 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useMotionPreference } from "@/hooks/use-motion-preference";
 import { useIsDark } from "@/hooks/use-is-dark";
 import { useT } from "@/i18n/locale";
+import { useSoftProgress } from "@/hooks/use-soft-progress";
+import { donePreparing, startPreparing, whenStill } from "@/lib/stage-work";
 import { EASE } from "@/lib/motion";
 import type { Story, StoryKind } from "@/components/three/particle-story";
-import { dropBus } from "@/components/motion/liquid-reveal";
-import { carryDrop as carryDropOverlay } from "@/components/motion/drop-carry";
+import { onDropFalling } from "@/components/motion/liquid-reveal";
 
 /*
- * A particle story between two home page sections (particle-story.ts), one screen tall. It plays
- * by itself: once most of it is on screen the field runs through its five forms on a timer, one
- * caption each, then glides the page on to the next section (which opens with its own reveal).
- * With `carryDrop` (Genesis) the drop the particles end on is carried down with the glide
- * (drop-carry.ts): it falls to the centre of the next section and bursts there, and that section
- * opens from the burst (dropBus). With `dropOnLeave` (Infusion) the field holds its last shape
- * until it is time to move on, then drops out of the bottom as the page glides into the next section.
- * With `bloom` (Infusion) the story starts on the flower as a bud and unfolds it, then moves on.
- * With `interactive` (Genesis) the visitor can stir the particles with the pointer, click or tap
- * to send a ripple through them, and jump between forms from the progress rail.
- * If the visitor has already scrolled on, it doesn't pull them back; coming back replays it.
- * Reduced motion: no autoplay or glide; the last caption shows with the final form.
+ * A particle story between two home page sections (particle-story.ts), played by the scroll: the
+ * section is pinned for a stretch of scrolling, and the forms and captions follow it, forwards and back.
+ *   genesis   atoms → water molecules → DNA → a drop. The drop then falls on into the next section,
+ *             which opens where it lands (liquid-reveal.tsx draws the fall; this hides its own drop).
+ *   infusion  a bud unfolds into a flower, holds, then its petals fall out of the bottom as the page
+ *             moves on into the next section.
+ * With `interactive` the visitor can stir the particles with the pointer, and click or tap to send a
+ * ripple through them.
+ * Reduced motion: one still screen, the last caption with the final form.
  */
 
 export type Caption = { kicker: string; title: string; line?: string };
 
-/** When each form starts (seconds from the start of play), and when the page moves on. */
-const BEATS = [0, 1.7, 3.5, 5.3, 7.0];
-const END = 8.4;
-/** The last form: the drop (Genesis, carried on) or the falling stream (Infusion). */
+/** The last form: the drop's (Genesis) or the falling stream (Infusion). */
 const LAST = 4;
-/** With `dropOnLeave`: how long the field falls before the page starts to follow it (ms). */
-const DROP_LEAD = 450;
-/** With `bloom`: how long the flower takes to unfold (s). */
-const BLOOM_S = 2.4;
+/** How much scrolling plays each story (the preload margin in aurora-3d.tsx counts on the first). */
+const SCRUB_SVH: Record<StoryKind, number> = { genesis: 360, infusion: 240 };
+const smooth = (k: number) => {
+  const c = Math.min(1, Math.max(0, k));
+  return c * c * (3 - 2 * c);
+};
 
-/** Back to the opening form (a bud again, with `bloom`), ready for the next visit. */
-function resetStory(story: Story | null, first: number, bloom: boolean) {
-  story?.jump(first);
-  if (bloom) story?.grow(0);
+/** Infusion, for a point of the scroll (1 = the pin lets go, and on as the page leaves): how far the flower is open … */
+const bloomAt = (v: number) => smooth(v / 0.55);
+/** … and the form: the flower, then its petals falling, still falling as the page moves on. */
+const petalsAt = (v: number) => LAST - 1 + smooth((v - 0.8) / 0.52);
+
+/** Genesis is split into this many steps: one per form, and a last short one for the closing caption. */
+const SCRUB_STEPS = 4.5;
+/** The form at a point (0–1) of the scroll: each one holds for a moment, then turns into the next. */
+function formAt(v: number) {
+  const s = v * SCRUB_STEPS;
+  const i = Math.floor(s);
+  if (i >= LAST - 1) return LAST - 1; // the drop
+  return i + smooth((s - i - 0.35) / 0.65);
 }
-
+/** The caption that goes with it. */
+const captionAt = (v: number) => (v * SCRUB_STEPS >= 3.7 ? LAST : Math.round(formAt(v)));
 export function ParticleBridge({
   id,
   kind,
   captions,
   glow,
-  footer,
-  hold = 0,
-  carryDrop = false,
-  dropOnLeave = false,
-  beats = BEATS,
-  chapters = [0, 1, 2, 3, 4],
-  end = END,
-  bloom = false,
   interactive = false,
 }: {
   id: string;
   kind: StoryKind;
-  /** One per beat. */
+  /** Genesis: one per form, and a closing one. Infusion: one. */
   captions: Caption[];
   /** Background glow colour behind the particles. */
   glow: string;
-  /** Shown with the last caption (a call to action). */
-  footer?: ReactNode;
-  /** Extra seconds to stay on the last form before moving on (time to read the footer). */
-  hold?: number;
-  /** Carry the final drop down into the next section instead of letting it fall out of frame. */
-  carryDrop?: boolean;
-  /** Play the last form (the field dropping out of the bottom) as the page moves on. */
-  dropOnLeave?: boolean;
-  /** When each beat starts (s); one caption and one chapter per beat. */
-  beats?: number[];
-  /** The form each beat shows. */
-  chapters?: number[];
-  /** When the page moves on (s). */
-  end?: number;
-  /** Start on the bud of the flower and unfold it as play begins. */
-  bloom?: boolean;
-  /** Stir with the pointer, ripple on click / tap, and a clickable rail. */
+  /** Stir with the pointer, ripple on click / tap. */
   interactive?: boolean;
 }) {
   const t = useT();
@@ -89,10 +72,41 @@ export function ParticleBridge({
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const story = useRef<Story | null>(null);
-  const goTo = useRef<(i: number) => void>(() => {});
   const [step, setStep] = useState(0);
   const [finePointer, setFinePointer] = useState(true);
-  const first = chapters[0];
+  const pin = SCRUB_SVH[kind];
+  // over the whole track, including the screen in which the page leaves it
+  const { scrollYProgress } = useScroll({ target: section, offset: ["start start", "end start"] });
+  const soft = useSoftProgress(scrollYProgress, 10);
+  /** Shows the story at a point of the scroll. */
+  const show = useCallback(
+    (progress: number, jump = false) => {
+      const s = story.current;
+      const v = (progress * (pin + 100)) / pin; // 1 = the pin lets go
+      if (kind === "infusion") {
+        s?.grow(bloomAt(v));
+        s?.jump(petalsAt(v)); // (already softened)
+      } else {
+        const form = formAt(Math.min(1, v));
+        if (jump) s?.jump(form);
+        else s?.setChapter(form);
+        setStep(captionAt(Math.min(1, v)));
+      }
+    },
+    [kind, pin]
+  );
+  useMotionValueEvent(soft, "change", (v) => {
+    if (!reduce) show(v);
+  });
+  // The falling copy of the drop takes over from the story's own (liquid-reveal.tsx).
+  useEffect(() => {
+    if (kind !== "genesis") return;
+    return onDropFalling((falling) => {
+      if (!canvas.current) return;
+      canvas.current.style.opacity = falling ? "0" : "";
+      canvas.current.toggleAttribute("data-covered", falling); // hidden, so not drawn (stage-work.ts)
+    });
+  }, [kind]);
 
   useEffect(() => {
     const mq = window.matchMedia("(pointer: fine)");
@@ -107,19 +121,21 @@ export function ParticleBridge({
     const c = canvas.current;
     if (!c) return;
     let cancelled = false;
-    const reset = () => resetStory(story.current, first, bloom);
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting || story.current) return;
         io.disconnect();
-        import("@/components/three/particle-story").then(({ mountStory }) => {
+        startPreparing(c);
+        // built once the page is still: under the curtain, not while it sweeps
+        void import("@/components/three/particle-story").then(async ({ mountStory }) => {
+          await whenStill();
           if (cancelled) return;
           story.current = mountStory(c, kind, { reduced: reduce, theme: dark ? "dark" : "light", interactive });
           // development only: lets a visual check jump a story to any form
           if (process.env.NODE_ENV === "development") ((window as unknown as { __stories?: Record<string, Story> }).__stories ??= {})[id] = story.current;
-          if (reduce) story.current.jump(chapters[Math.max(0, chapters.length - 2)] ?? 3);
-          else reset();
-        });
+          if (reduce) story.current.jump(LAST - 1);
+          else show(soft.get(), true);
+        }).catch((err) => console.error("Particle story failed to load", err)).finally(() => donePreparing(c));
       },
       { rootMargin: "80% 0px" }
     );
@@ -139,6 +155,7 @@ export function ParticleBridge({
     host?.addEventListener("pointerup", up);
     return () => {
       cancelled = true;
+      donePreparing(c);
       io.disconnect();
       host?.removeEventListener("pointermove", move);
       host?.removeEventListener("pointerleave", leave);
@@ -147,121 +164,9 @@ export function ParticleBridge({
       story.current?.dispose();
       story.current = null;
     };
-    // chapters is a fixed list per story
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, kind, reduce, dark, interactive]);
+  }, [id, kind, reduce, dark, interactive, show, soft]);
 
-  // autoplay: runs when the section is mostly on screen, resets when it leaves
-  useEffect(() => {
-    const el = section.current;
-    if (!el || reduce) return;
-    let timers: number[] = [];
-    let playing = false;
-    const reset = () => resetStory(story.current, first, bloom);
-    const clear = () => {
-      timers.forEach(clearTimeout);
-      timers = [];
-    };
-    /** Play from beat `from` (0 = the start; the rail can jump in anywhere). */
-    const play = (from = 0) => {
-      playing = true;
-      clear();
-      const t0 = beats[from] ?? 0;
-      if (bloom && from === 0) story.current?.grow(1, BLOOM_S);
-      beats.forEach((at, i) => {
-        if (i < from) return;
-        timers.push(
-          window.setTimeout(() => {
-            // carrying the drop / dropping on leave: the last form waits for the move on
-            if (!((carryDrop || dropOnLeave) && chapters[i] === LAST)) story.current?.setChapter(chapters[i]);
-            setStep(i);
-          }, (at - t0) * 1000)
-        );
-      });
-      // move on to the next section, unless the visitor has already scrolled away from this one
-      timers.push(
-        window.setTimeout(() => {
-          const r = el.getBoundingClientRect();
-          const stillHere = r.top > -innerHeight * 0.35 && r.top < innerHeight * 0.35;
-          const next = el.nextElementSibling as HTMLElement | null;
-          if (!stillHere || !next) return;
-          if (carryDrop && canvas.current) carry(canvas.current, next);
-          else if (dropOnLeave) {
-            story.current?.setChapter(LAST); // the field drops out of the bottom…
-            timers.push(
-              window.setTimeout(
-                // …and the page follows it down into the next section
-                () => window.scrollTo({ top: next.getBoundingClientRect().top + scrollY, behavior: "smooth" }),
-                DROP_LEAD
-              )
-            );
-          } else window.scrollTo({ top: next.getBoundingClientRect().top + scrollY, behavior: "smooth" });
-        }, (end + hold - t0) * 1000)
-      );
-    };
-    goTo.current = (i: number) => {
-      if (carrying) return;
-      play(i);
-    };
-    // the drop's ride into the next section: handed to an overlay copy that falls and bursts there
-    let carrying = false;
-    let cancelRun = () => {};
-    const carry = (c: HTMLCanvasElement, next: HTMLElement) => {
-      const r = c.getBoundingClientRect();
-      carrying = true;
-      dropBus.incoming = true;
-      const stop = carryDropOverlay({
-        from: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
-        storyHeight: r.height,
-        scrollTo: next.getBoundingClientRect().top + scrollY,
-        dark,
-        small: innerWidth < 768,
-        onCancel: () => {
-          dropBus.cancel(); // the section opens anyway
-          carrying = false;
-          c.style.opacity = "";
-        },
-        onLand: (x, y) => {
-          dropBus.land(x, y);
-          carrying = false;
-          c.style.opacity = "";
-          reset(); // back to the start for the next visit (it's off screen now)
-        },
-      });
-      c.style.opacity = "0"; // the copy takes over in the same frame
-      cancelRun = () => {
-        stop();
-        c.style.opacity = "";
-        carrying = false;
-      };
-    };
-
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.intersectionRatio >= 0.6 && !playing) play();
-        else if (e.intersectionRatio < 0.05 && playing) {
-          // gone: reset, so coming back plays it again
-          playing = false;
-          clear();
-          if (!carrying) reset(); // not while the drop is still falling
-          setStep(0);
-        }
-      },
-      { threshold: [0, 0.05, 0.6] }
-    );
-    io.observe(el);
-    return () => {
-      clear();
-      io.disconnect();
-      cancelRun();
-      goTo.current = () => {};
-      dropBus.incoming = false;
-    };
-    // beats / chapters are fixed lists per story
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduce, hold, end, bloom, captions.length, carryDrop, dropOnLeave, dark]);
-
-  // reduced motion: no autoplay, the story is shown at its last caption
+  // reduced motion: the story is shown at its last caption
   const shown = reduce ? captions.length - 1 : step;
   const cap = captions[shown];
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -270,10 +175,14 @@ export function ParticleBridge({
       ref={section}
       id={id}
       aria-label={t(captions[captions.length - 1].kicker)}
-      className={`relative h-svh min-h-[560px] overflow-hidden ${interactive && !reduce ? "cursor-crosshair" : ""}`}
+      className="relative"
       // the home page's one surface, the same as the sections above and below, in either theme
-      style={{ background: "var(--home-surface)" }}
+      style={{ background: "var(--home-surface)", height: reduce ? undefined : `${100 + pin}svh` }}
     >
+      <div
+        className={`h-svh min-h-[560px] overflow-hidden ${reduce ? "relative" : "sticky top-0"} ${interactive && !reduce ? "cursor-crosshair" : ""}`}
+        style={{ background: "var(--home-surface)" }}
+      >
       <div aria-hidden="true" className="absolute inset-0" style={{ background: `radial-gradient(60% 55% at 50% 50%, ${glow}${dark ? "33" : "22"}, transparent 70%)` }} />
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full touch-pan-y" />
 
@@ -290,42 +199,22 @@ export function ParticleBridge({
         </p>
       )}
 
-      {/* progress: which form is playing (interactive: a rail of buttons to jump between forms) */}
-      {captions.length > 1 &&
-        (interactive && !reduce ? (
-          <nav aria-label={t("Story steps")} className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-end gap-1 md:right-8">
-            {captions.map((c, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => goTo.current(i)}
-                aria-label={t(c.title)}
-                aria-current={i === shown ? "step" : undefined}
-                className="group flex min-h-7 items-center gap-3 rounded-full py-1 pl-3 pr-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-              >
-                <span className={`hidden text-[11px] font-medium text-navy/70 transition-opacity duration-300 md:block dark:text-white/75 ${i === shown ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
-                  {pad(i + 1)} · {t(c.title)}
-                </span>
-                <span className="block w-1 rounded-full bg-navy/70 transition-all duration-500 group-hover:bg-brand-500 dark:bg-white/80" style={{ height: i === shown ? 22 : 8, opacity: i <= shown ? 0.9 : 0.3 }} />
-              </button>
-            ))}
-          </nav>
-        ) : (
-          <div aria-hidden="true" className="absolute right-5 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2 md:right-10">
-            {captions.map((_, i) => (
-              <span key={i} className="block w-1 rounded-full bg-navy/70 transition-all duration-500 dark:bg-white/80" style={{ height: i === shown ? 22 : 6, opacity: i <= shown ? 0.9 : 0.25 }} />
-            ))}
-          </div>
-        ))}
+      {/* progress: which form is showing */}
+      {captions.length > 1 && (
+        <div aria-hidden="true" className="absolute right-5 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2 md:right-10">
+          {captions.map((_, i) => (
+            <span key={i} className="block w-1 rounded-full bg-navy/70 transition-all duration-500 dark:bg-white/80" style={{ height: i === shown ? 22 : 6, opacity: i <= shown ? 0.9 : 0.25 }} />
+          ))}
+        </div>
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:px-12 md:pb-16">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={shown}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 18, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, filter: "blur(6px)" }}
-            transition={{ duration: 0.5, ease: EASE }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.7, ease: EASE } }}
+            exit={{ opacity: 0, ...(reduce ? null : { y: -10 }), transition: { duration: 0.3, ease: "easeIn" } }}
             className="pointer-events-auto max-w-xl text-navy dark:text-white"
           >
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.08em]" style={{ color: dark ? glow : "#2f5aa8" }}>
@@ -338,9 +227,9 @@ export function ParticleBridge({
             </p>
             <h2 className="mt-2 text-[clamp(2rem,6vw,3.75rem)] font-medium leading-[1.05] tracking-tight">{t(cap.title)}</h2>
             {cap.line && <p className="mt-3 max-w-md text-sm leading-relaxed text-navy/70 md:text-base dark:text-white/70">{t(cap.line)}</p>}
-            {shown === captions.length - 1 && footer}
           </motion.div>
         </AnimatePresence>
+      </div>
       </div>
     </section>
   );

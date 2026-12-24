@@ -5,9 +5,12 @@ import { motion, useScroll, useTransform, type MotionValue } from "motion/react"
 import { ArrowUpRight } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
+import { useSiteDark } from "@/hooks/use-site-dark";
 import { BOOK_STORE_URL, storeBooks } from "@/data/book-store";
-import { EASE } from "@/lib/motion";
-import { glideTo, whenGlideEnds } from "@/lib/glide";
+import { filmFrames } from "@/lib/film-frames";
+import { visibleFrames } from "@/components/three/render-loop";
+import { DUR, EASE } from "@/lib/motion";
+import { easeFilm, glideTo, whenGlideEnds } from "@/lib/glide";
 import { BookCarousel } from "@/components/sections/book-carousel";
 
 /*
@@ -35,8 +38,8 @@ const EDGE = { light: "#dce0e6", dark: "#111c31" };
 /** The portrait cut's top edge (shows behind the site bar on upright screens). */
 const EDGE_TOP = { light: "#cfd2d8", dark: "#0e192b" };
 /** The film's edges fade into the page surface, so it reads as part of the page, not a box on it. */
-const FEATHER =
-  "linear-gradient(to right, transparent, #000 6%, #000 94%, transparent), linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent)";
+/** How much of each edge fades into the page: left and right, top and bottom. */
+const FEATHER = [0.06, 0.07];
 /** Upright screens (phones, tablets held upright) get the portrait cut. */
 const PORTRAIT_QUERY = "(max-aspect-ratio: 4/5)";
 
@@ -53,27 +56,11 @@ function useMedia(query: string) {
   return matches;
 }
 
-/** Follows the site's light / dark switch (the `dark` class on <html>). */
-function useSiteDark() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setDark(root.classList.contains("dark"));
-    read();
-    const mo = new MutationObserver(read);
-    mo.observe(root, { attributes: true, attributeFilter: ["class"] });
-    return () => mo.disconnect();
-  }, []);
-  return dark;
-}
-
-
 /**
  * Draws the film's frame for the scroll position onto a canvas that fills the pinned frame edge to
  * edge on every screen (no margins). Where the screen is narrower than the film, the view follows
  * the subject: centred on the rising book, settling on it in the final shot, then, during the hold
- * (`hold` 0 → 1), panning across to the film's words. The picture's box is published as CSS
- * variables (--fx, --fy, --fw, --fh) for anything placed over the film.
+ * (`hold` 0 → 1), panning across to the film's words.
  */
 function ScrollFilm({
   progress,
@@ -96,52 +83,17 @@ function ScrollFilm({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!frame || !canvas || !ctx) return;
-    const images: (HTMLImageElement | null)[] = new Array(FRAMES).fill(null);
-    let cancelled = false;
-    let started = false;
-
-    // Load coarse-to-fine (every 16th frame, then every 8th…), a few at a time, so the whole film
-    // is scrubbable early and fills in detail as it arrives. The last frame comes first: it's the rest pose.
-    const order: number[] = [FRAMES - 1];
-    for (const step of [16, 8, 4, 2, 1]) for (let i = 0; i < FRAMES; i += step) if (!order.includes(i)) order.push(i);
-    const load = () => {
-      if (started) return;
-      started = true;
-      let next = 0;
-      const pump = () => {
-        if (cancelled || next >= order.length) return;
-        const i = order[next++];
-        const img = new window.Image();
-        img.decoding = "async";
-        img.src = frameUrl(theme, portrait, i);
-        img
-          .decode()
-          .then(() => {
-            if (cancelled) return;
-            images[i] = img;
-            dirty = true;
-          })
-          .catch(() => {})
-          .finally(pump);
-      };
-      for (let k = 0; k < 6; k++) pump();
-    };
-    const nearest = (i: number, dir: 1 | -1) => {
-      for (let d = 0; d < FRAMES; d++) {
-        const j = i + d * dir;
-        if (j < 0 || j >= FRAMES) break;
-        if (images[j]) return images[j];
-      }
-      return null;
-    };
+    let dirty = true;
+    const film = filmFrames(FRAMES, (i) => frameUrl(theme, portrait, i), () => { dirty = true; });
+    const { images, nearest } = film;
 
     // Ease toward the frame the scroll asks for: quick while scrolling, a soft glide to rest after.
     let shown = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
     let shownHold = still ? 1 : hold.get();
-    let dirty = true;
 
     // Size the canvas to the frame.
     let W = 0, H = 0, dpr = 1;
+    let feather: CanvasGradient[] = [];
     const box = { x: 0, y: 0, w: 0, h: 0 };
     /** Where to look across the film (0 = left edge, 1 = right), for a frame and the hold. */
     const focusX = (pos: number, h: number) => {
@@ -167,20 +119,22 @@ function ScrollFilm({
       const want = W / box.w > 0.72 ? (W - box.w) / 2 : W / 2 - focusX(pos, h) * box.w;
       box.x = Math.min(0, Math.max(W - box.w, want));
     };
-    const publish = () => {
-      frame.style.setProperty("--fx", `${box.x}px`);
-      frame.style.setProperty("--fy", `${box.y}px`);
-      frame.style.setProperty("--fw", `${box.w}px`);
-      frame.style.setProperty("--fh", `${box.h}px`);
-    };
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       W = frame.clientWidth;
       H = frame.clientHeight;
+      // The film is 1280×720 (or portrait). Avoid upscaling every blend on high-DPI screens.
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5, 1280 / Math.max(W, H, 1));
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
+      const fade = (g: CanvasGradient, edge: number) => {
+        g.addColorStop(0, "transparent");
+        g.addColorStop(edge, "#000");
+        g.addColorStop(1 - edge, "#000");
+        g.addColorStop(1, "transparent");
+        return g;
+      };
+      feather = [fade(ctx.createLinearGradient(0, 0, W, 0), FEATHER[0]), fade(ctx.createLinearGradient(0, 0, 0, H), FEATHER[1])];
       place(shown, still ? 1 : hold.get());
-      publish();
       dirty = true;
     };
     const ro = new ResizeObserver(resize);
@@ -190,17 +144,17 @@ function ScrollFilm({
     const draw = (pos: number) => {
       const i0 = Math.max(0, Math.min(FRAMES - 1, Math.floor(pos)));
       const frac = pos - i0;
-      const a = nearest(i0, -1) || nearest(i0, 1);
+      const a = nearest(i0);
       if (!a) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1;
       ctx.fillStyle = portrait ? EDGE_TOP[theme] : EDGE[theme];
       ctx.fillRect(0, 0, W, H);
-      const paint = (img: HTMLImageElement) => {
+      const paint = (img: ImageBitmap) => {
         ctx.drawImage(img, box.x, box.y, box.w, box.h);
         // Portrait cut sits below the site bar: carry its top edge up to the top of the screen, so
         // the film runs on from the section above with no band between them.
-        if (box.y > 0.5) ctx.drawImage(img, 0, 0, img.naturalWidth, 18, box.x, 0, box.w, box.y + 1);
+        if (box.y > 0.5) ctx.drawImage(img, 0, 0, img.width, 18, box.x, 0, box.w, box.y + 1);
       };
       paint(a);
       // Blend toward the next frame for motion between frames.
@@ -210,19 +164,19 @@ function ScrollFilm({
         paint(b);
         ctx.globalAlpha = 1;
       }
+      // Fade the edges here: a CSS mask over a playing film is worked out again for the page every frame.
+      ctx.globalCompositeOperation = "destination-in";
+      for (const g of feather) {
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.globalCompositeOperation = "source-over";
     };
 
-    let raf = 0;
-    let last = performance.now();
-    let visible = false;
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      if (!visible) return;
+    const stop = visibleFrames(frame, (dt) => {
       const goal = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
       const goalHold = still ? 1 : hold.get();
-      const k = 1 - Math.exp(-dt / 0.28); // time constant ~0.28 s: follows the scroll, settles gently when it stops
+      const k = 1 - Math.exp(-dt / 0.12);
       if (Math.abs(goal - shown) > 0.001 || Math.abs(goalHold - shownHold) > 0.0005) {
         shown += (goal - shown) * k;
         shownHold += (goalHold - shownHold) * k;
@@ -230,26 +184,26 @@ function ScrollFilm({
         if (Math.abs(goalHold - shownHold) < 0.001) shownHold = goalHold;
         dirty = true;
       }
+      film.seek(shown, still);
       if (dirty) {
         dirty = false;
         place(shown, shownHold);
-        publish();
         draw(shown);
       }
-    };
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) load();
-        visible = e.isIntersecting;
-        if (visible) dirty = true;
-      },
-      { rootMargin: "150% 0px" }
-    );
+    });
+
+    // Warm the first few frames nearby, but paint only in the viewport.
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        shown = still ? FRAMES - 1 : progress.get() * (FRAMES - 1);
+        film.seek(shown, still);
+        dirty = true;
+      } else film.clear();
+    }, { rootMargin: "60% 0px" });
     io.observe(frame);
-    raf = requestAnimationFrame(tick);
     return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
+      stop();
+      film.dispose();
       io.disconnect();
       ro.disconnect();
     };
@@ -261,15 +215,14 @@ function ScrollFilm({
     <div
       ref={frameRef}
       className="absolute inset-x-3 bottom-3 top-[80px] overflow-hidden rounded-[24px] md:inset-x-6 md:bottom-6 md:top-[92px] md:rounded-[32px]"
-      style={{ maskImage: FEATHER, WebkitMaskImage: FEATHER, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}
     >
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full" />
     </div>
   );
 }
 
-export function BookStore() {
-  const reduceMotion = useReducedMotion();
+/** The pinned film, and the glide that plays it. */
+function BookFilm({ reduceMotion }: { reduceMotion: boolean }) {
   const dark = useSiteDark();
   const theme = dark ? "dark" : "light";
   const portrait = useMedia(PORTRAIT_QUERY);
@@ -281,7 +234,7 @@ export function BookStore() {
 
   // The film plays itself: once the section reaches the top of the screen (by scrolling, or as the
   // Wellness → Knowledge curtain hands over), the page glides through the pinned film and on to
-  // the shelf. Scrolling up cancels it; scrolling down rides along. Arms again above the section.
+  // the shelf. Manual scrolling cancels it. Arms again above the section.
   const startRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const start = startRef.current;
@@ -297,10 +250,10 @@ export function BookStore() {
       if (y !== lastY) goingDown = y > lastY;
       lastY = y;
       // back above the film: ready to play again
-      if (!stop && track.getBoundingClientRect().top > window.innerHeight * 0.5) armed = true;
+      if (!armed && !stop && !goingDown && track.getBoundingClientRect().top > window.innerHeight * 0.5) armed = true;
     };
     const play = () => {
-      if (!armed || stop) return;
+      if (!armed || stop || !goingDown) return;
       const r = track.getBoundingClientRect();
       // only from the start of the film, not when coming back up from the shelf
       if (r.top < -window.innerHeight * 0.3 || r.top > window.innerHeight * 0.25) return;
@@ -310,7 +263,7 @@ export function BookStore() {
         return window.scrollY + t.bottom - window.innerHeight * 0.55; // the film's end, with the shelf rising into view
       };
       const left = Math.max(0.2, 1 - Math.max(0, -r.top) / track.offsetHeight);
-      stop = glideTo(end, 9500 * left, () => (stop = null), (k) => (k < 0.08 ? 6.25 * k * k : k > 0.92 ? 1 - 6.25 * (1 - k) * (1 - k) : 0.04 + (k - 0.08) * 1.0952));
+      stop = glideTo(end, 12500 * left, () => (stop = null), easeFilm);
     };
     const io = new IntersectionObserver(
       ([e]) => {
@@ -331,13 +284,40 @@ export function BookStore() {
     };
   }, [reduceMotion]);
 
+  return (
+    <div ref={trackRef} className={reduceMotion ? "relative h-[100svh]" : "relative h-[360svh]"}>
+      {/* where the film's self-play starts: its top edge reaching the top of the screen */}
+      <div ref={startRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px" />
+      <div className="sticky top-0 h-[100svh] overflow-hidden">
+        <ScrollFilm progress={progress} hold={hold} theme={theme} portrait={portrait} still={reduceMotion} />
+
+        {/* The film's words, for screen readers (the film carries them on screen) */}
+        <div className="sr-only">
+          <p>The Throne and Liberty: Water Is Not What You Believe.</p>
+          <p>Water is power. But not the kind you think. This book reveals the ancient and modern control systems hiding in plain sight.</p>
+        </div>
+
+        {!reduceMotion && (
+          <div className="pointer-events-none absolute inset-x-[30%] bottom-7 h-px bg-navy/15 md:bottom-10 dark:bg-white/15">
+            <motion.div style={{ scaleX: progress }} className="h-full origin-left bg-navy/50 dark:bg-white/60" />
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
+
+/** @param film play The Throne and Liberty above the shelf (the home page) */
+export function BookStore({ film = true }: { film?: boolean }) {
+  const reduceMotion = useReducedMotion();
   const rise = (delay = 0) =>
     reduceMotion
       ? { initial: { opacity: 0 }, whileInView: { opacity: 1 }, transition: { duration: 0.4, delay } }
       : {
           initial: { opacity: 0, y: 28 },
           whileInView: { opacity: 1, y: 0 },
-          transition: { duration: 0.8, delay, ease: EASE },
+          transition: { duration: DUR.slow, delay, ease: EASE },
         };
 
   return (
@@ -349,26 +329,7 @@ export function BookStore() {
       className="relative z-30 overflow-x-clip [background:var(--home-surface)] p-0 md:p-0 lg:p-0"
     >
       {/* ── 1. The film, played by the scroll (reduced motion: its final frame, still) ── */}
-      <div ref={trackRef} className={reduceMotion ? "relative h-[100svh]" : "relative h-[360svh]"}>
-        {/* where the film's self-play starts: its top edge reaching the top of the screen */}
-        <div ref={startRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px" />
-        <div className="sticky top-0 h-[100svh] overflow-hidden">
-          <ScrollFilm progress={progress} hold={hold} theme={theme} portrait={portrait} still={reduceMotion} />
-
-          {/* The film's words, for screen readers (the film carries them on screen) */}
-          <div className="sr-only">
-            <p>The Throne and Liberty: Water Is Not What You Believe.</p>
-            <p>Water is power. But not the kind you think. This book reveals the ancient and modern control systems hiding in plain sight.</p>
-          </div>
-
-          {!reduceMotion && (
-            <div className="pointer-events-none absolute inset-x-[30%] bottom-7 h-px bg-navy/15 md:bottom-10 dark:bg-white/15">
-              <motion.div style={{ scaleX: progress }} className="h-full origin-left bg-navy/50 dark:bg-white/60" />
-            </div>
-          )}
-
-        </div>
-      </div>
+      {film && <BookFilm reduceMotion={reduceMotion} />}
 
       {/* ── 2. The shelf ── */}
       <div className="relative mx-auto max-w-[1400px] px-5 pb-20 pt-16 md:px-10 md:pb-28 md:pt-24">

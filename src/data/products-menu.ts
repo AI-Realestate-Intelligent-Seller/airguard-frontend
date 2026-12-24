@@ -7,9 +7,12 @@ import simplestill from "../../public/images/site/king-hydrogen/simplestill.webp
 import founder from "../../public/images/site/king-hydrogen/founder.webp";
 import aurora from "../../public/images/site/king-hydrogen/aurora.webp";
 import monarch from "../../public/images/site/king-hydrogen/monarch.webp";
-// King Guard has no product photo yet: a labelled demo render of its 3D model stands in.
-import kingGuard from "../../public/images/site/king-hydrogen/king-guard-demo.webp";
-import { arcaneHerbsHref, arcaneHerbTeas, featuredArcaneHerbTeas } from "./arcane-herb-products";
+import kingsGuard from "../../public/images/site/king-hydrogen/kings-guard.webp";
+import qdduEmp from "../../public/images/site/quantum-defense/emp.webp";
+import qdduElectric from "../../public/images/site/quantum-defense/electric.webp";
+import { editionHref } from "./king-hydrogen";
+import { QDDU_PATH } from "./quantum-defense";
+import { arcaneHerbTeas, featuredArcaneHerbTeas } from "./arcane-herb-products";
 import { books } from "./books";
 
 export type MenuItem = {
@@ -20,8 +23,10 @@ export type MenuItem = {
   image?: StaticImageData;
 };
 
+export type BrandId = "airguard" | "king-hydrogen" | "quantum-defense" | "arcane-herb" | "book-store";
+
 export type MenuColumn = {
-  id: string;
+  id: BrandId;
   brand: string;
   blurb: string;
   /** Column accent, used for the rule, hover wash and thumbnail ring. */
@@ -52,12 +57,22 @@ export const productsMenu: MenuColumn[] = [
     accent: "#2b7fb8",
     overview: { label: "View the King Hydrogen range", href: "/products?brand=king-hydrogen" },
     items: [
-      { name: "SimpleStill", note: "Practical dental water distillation", href: "/#aurora-3d", image: simplestill },
-      { name: "Founder Edition", note: "The original numbered run", href: "/#aurora-3d", image: founder },
-      { name: "Aurora Edition", note: "Illuminated glass, engraved crest", href: "/#aurora-3d", image: aurora },
-      { name: "The Monarch", note: "Full-spectrum flagship", href: "/#aurora-3d", image: monarch },
-      // No product photo or price yet: a demo render of its 3D model (marked as such).
-      { name: "King Guard", note: "Interactive door-state experience", href: "/#aurora-3d", image: kingGuard },
+      { name: "SimpleStill", note: "Practical dental water distillation", href: editionHref("simplestill"), image: simplestill },
+      { name: "Founder Edition", note: "The original numbered run", href: editionHref("founder"), image: founder },
+      { name: "Aurora Edition", note: "Illuminated glass, engraved crest", href: editionHref("aurora"), image: aurora },
+      { name: "The Monarch", note: "Full-spectrum flagship", href: editionHref("monarch"), image: monarch },
+      { name: "King’s Guard", note: "Interactive door-state experience", href: editionHref("kingguard"), image: kingsGuard },
+    ],
+  },
+  {
+    id: "quantum-defense",
+    brand: "Quantum Dot Defense Unit",
+    blurb: "Two electromagnetic models",
+    accent: "#5a4fb0",
+    overview: { label: "Explore the QDDU", href: QDDU_PATH },
+    items: [
+      { name: "EMP model", note: "QDDU · magnetic field + EMP pulse", href: QDDU_PATH, image: qdduEmp },
+      { name: "Electric-field model", note: "Concept · magnetic + electric field", href: `${QDDU_PATH}?variant=electric-field`, image: qdduElectric },
     ],
   },
   {
@@ -70,7 +85,7 @@ export const productsMenu: MenuColumn[] = [
     items: featuredArcaneHerbTeas.slice(0, 5).map((tea) => ({
       name: tea.name,
       note: tea.code,
-      href: arcaneHerbsHref,
+      href: `/products?brand=arcane-herb&blend=${tea.code}`,
       image: tea.image,
     })),
   },

@@ -197,6 +197,10 @@
   }
 }
 
+/* Our World: a card's caption fades up as the card opens or closes, instead of switching at once. */
+.caption-in { animation: caption-in .6s var(--ease-out) .12s backwards; }
+@keyframes caption-in { from { opacity: 0; translate: 0 12px; } }
+
 @keyframes slow-zoom {
   from { transform: scale(1); }
   to { transform: scale(1.08); }
@@ -376,7 +380,7 @@ section[data-theme]::after { content: ""; position: absolute; inset: 0; pointer-
   .hero-dock a:is(:hover, :focus-visible) { translate: none; }
 }
 /* behind the hero words, which sit in the upper part of the hero over the tops of the cards */
-.hero-text-scrim { background: radial-gradient(ellipse 46% 34% at 50% 30%, #fffffffa 0%, #ffffffe6 55%, #ffffff00 100%); }
+.hero-text-scrim { background: radial-gradient(ellipse 50% 34% at 50% 36%, #fff 0%, #fffffff5 70%, #ffffff00 100%); }
 @media (max-width: 640px) {
   .hero-text-scrim { background: radial-gradient(ellipse 95% 32% at 50% 30%, #fffffffa 0%, #ffffffeb 58%, #ffffff00 100%); }
 }
@@ -385,11 +389,11 @@ section[data-theme]::after { content: ""; position: absolute; inset: 0; pointer-
 .ag-intro {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden;
   background: radial-gradient(ellipse 45% 55% at 50% 49%, #ffffff 0%, #f5f7fb 45%, #e8eef8 78%, #dfe7f4 100%);
-  transition: opacity 1.3s cubic-bezier(.2,.8,.2,1), transform 1.4s cubic-bezier(.2,.8,.2,1), filter 1.3s;
+  transition: opacity 1.1s var(--ease-in-out), transform 1.3s var(--ease-in-out);
   /* If the script never runs, don't trap the page behind the intro */
   animation: ag-intro-failsafe 0s linear 12s forwards;
 }
-.ag-intro.is-done { opacity: 0; transform: scale(1.075); filter: blur(12px); pointer-events: none; }
+.ag-intro.is-done { opacity: 0; transform: scale(1.06); pointer-events: none; }
 .ag-intro::before {
   content: ""; position: absolute; width: min(80vw, 680px); height: min(80vw, 680px); border-radius: 50%;
   background: radial-gradient(circle, rgba(64,103,177,.09), transparent 66%);
@@ -420,19 +424,12 @@ section[data-theme]::after { content: ""; position: absolute; inset: 0; pointer-
   .ag-intro-logo img { height: 84px; }
 }
 
-/* The page waits underneath, then sharpens into view as the intro lifts. */
-.ag-intro-content[data-phase="intro"] {
-  opacity: 0; transform: scale(1.03); filter: blur(8px);
-  animation: ag-intro-content-failsafe 0s linear 12s forwards;
-}
-.ag-intro-content[data-phase="reveal"] {
-  opacity: 1; transform: scale(1); filter: blur(0);
-  transition: opacity 2s cubic-bezier(.19,1,.22,1), transform 2s cubic-bezier(.19,1,.22,1), filter 2s;
-}
-@keyframes ag-intro-content-failsafe { to { opacity: 1; transform: none; filter: none; } }
-/* Already seen this session (set in <head> before paint): no overlay, no blur. */
+/* The page waits, untouched, behind the opaque overlay: scaling or blurring the whole page (tens of
+   screens tall) would drop most of the frames of the hero's opening. */
+/* Once the canvas starts, its own timeline controls the reveal. */
+.ag-intro-running .ag-intro { animation: none; }
+/* Already seen this session (set in <head> before paint): no overlay. */
 .ag-intro-seen .ag-intro { display: none; }
-.ag-intro-seen .ag-intro-content[data-phase="intro"] { opacity: 1; transform: none; filter: none; animation: none; }
 
 /* ---------- Dark mode: html.dark, set by the header's theme switch (see lib/theme.ts) ---------- */
 html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
@@ -470,7 +467,7 @@ html.dark { color-scheme: dark; }
   radial-gradient(45% 35% at 50% 0%, #1b2a48 0%, transparent 70%),
   linear-gradient(180deg, #0a1120 0%, #0c1526 45%, #101d36 100%); }
 .dark .hero-sky-grid { background-image: linear-gradient(#8fb3ef12 1px, transparent 1px), linear-gradient(90deg, #8fb3ef12 1px, transparent 1px); }
-.dark .hero-text-scrim { background: radial-gradient(ellipse 46% 34% at 50% 30%, #0b1322fa 0%, #0b1322e0 55%, #0b132200 100%); }
+.dark .hero-text-scrim { background: radial-gradient(ellipse 50% 34% at 50% 36%, #0b1322 0%, #0b1322f5 70%, #0b132200 100%); }
 @media (max-width: 640px) {
   .dark .hero-text-scrim { background: radial-gradient(ellipse 95% 32% at 50% 30%, #0b1322fa 0%, #0b1322e6 58%, #0b132200 100%); }
 }
@@ -572,6 +569,8 @@ html.dark { color-scheme: dark; }
   background-size: 220% 100%; animation: skeleton-shimmer 1.5s linear infinite;
 }
 .dark .skeleton-shimmer { background-image: linear-gradient(100deg, rgb(255 255 255 / .04) 30%, rgb(255 255 255 / .11) 50%, rgb(255 255 255 / .04) 70%); }
+@keyframes handoff-load { from { transform: translateX(-100%) } to { transform: translateX(250%) } }
+.handoff-load { animation: handoff-load 1.1s cubic-bezier(.45,0,.55,1) infinite; will-change: transform; }
 @keyframes skeleton-shimmer { from { background-position: 120% 0 } to { background-position: -100% 0 } }
 
 /* Buttons that lead to a sale or an inquiry (data-cta): lift on hover, press in on tap, and the
@@ -690,3 +689,35 @@ html.dark { color-scheme: dark; }
 /* ── Languages: Arabic reads right to left in its own typeface ── */
 html[lang="ar"] { --font-sans: var(--font-arabic), var(--font-poppins), ui-sans-serif, system-ui, sans-serif; }
 html[lang="ar"] body { letter-spacing: 0; }
+
+/* The QDDU pages in dark mode (.qddu-page). One job per colour: white for headings, a neutral light
+   grey for reading, bright blue only for labels, links and icons, solid blue for the main action.
+   Cards are lighter than the page, with a lit top edge. */
+.dark .qddu-page {
+  --background: #0a111f;
+  --qddu-band: #101b30;
+  --card: #18263f;
+  --border: rgb(158 188 240 / 0.17);
+  --input: rgb(158 188 240 / 0.26);
+  --navy-ink: #f5f8fd;
+  --muted-foreground: #b9c4d6;
+  --brand-300: #86b7ff;
+  --brand-500: #3569d4;
+  --primary: #3569d4;
+  --primary-foreground: #ffffff;
+  --secondary: #1c2c4a;
+  --muted: #22355a;
+}
+.dark .qddu-page .qddu-card {
+  background-image: linear-gradient(180deg, #1d2e4d 0%, #142038 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 24px 48px -32px rgb(0 0 0 / 0.9);
+  transition: border-color var(--dur-fast, 0.25s);
+}
+.dark .qddu-page .qddu-card:hover { border-color: rgb(134 183 255 / 0.42); }
+
+/* QDDU questions open and close smoothly where the browser can animate to an automatic height. */
+@media (prefers-reduced-motion: no-preference) {
+  .qddu-faq { interpolate-size: allow-keywords; }
+  .qddu-faq::details-content { height: 0; overflow: clip; transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1), content-visibility 0.4s allow-discrete; }
+  .qddu-faq[open]::details-content { height: auto; }
+}

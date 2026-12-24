@@ -8,9 +8,26 @@
  * its label lights up. Zoom with the + / − buttons or a pinch; a plain wheel still scrolls the page. Geometry, materials,
  * crest, etched glass, water and bubbles are the prototype's own, lit for a dark studio.
  */
+import { modelFrames } from "./render-loop";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { makeZoom } from "./zoom";
+
+/** Where the King's Guard stands (xyz) and its scale (w), to fill the stage as the Aurora does. */
+export const KINGS_GUARD_PLACE = new THREE.Vector4(1.224, 0.058, 0.864, 7.2);
+/**
+ * Its labelled parts, in the model's own measures: the label's point, then the box around the part.
+ * It has no jar or spigot: "jar" is its door artwork and "spigot" its latch (EDITIONS' `rename`).
+ */
+const KINGS_GUARD_PARTS = {
+  jar: [[-0.03, 0.17, 0.002], [-0.16, 0.055, -0.001], [-0.003, 0.265, 0.003]],
+  spigot: [[-0.214, 0.158, 0.004], [-0.237, 0.143, -0.001], [-0.191, 0.172, 0.006]],
+  dial: [[-0.0765, 0.344, 0.029], [-0.144, 0.312, -0.001], [-0.052, 0.373, 0.028]],
+  buttons: [[-0.033, 0.36, 0.004], [-0.048, 0.312, -0.001], [-0.018, 0.373, 0.004]],
+  vents: [[-0.28, 0.345, 0.002], [-0.33, 0.312, -0.001], [-0.18, 0.378, 0.002]],
+  fan: [[-0.15, 0.418, -0.1], [-0.226, 0.405, -0.174], [-0.106, 0.42, -0.054]],
+  door: [[-0.265, 0.2, 0.003], [-0.316, 0.07, -0.001], [-0.225, 0.25, 0.003]],
+};
 
 export function mountAurora(
   stage: HTMLElement,
@@ -19,7 +36,8 @@ export function mountAurora(
     reducedMotion = false,
     onPick,
     edition = "aurora",
-    onDoorState,
+    cabinet,
+    onReady,
   }: {
     /** The page's label element for each part; the scene keeps it pinned to its part. */
     getLabel?: (id: string) => HTMLElement | null;
@@ -28,8 +46,10 @@ export function mountAurora(
     onPick?: (id: string | null) => void;
     /** Which King Hydrogen edition to show: the same cabinet, finished and lit as its product photo. */
     edition?: "aurora" | "founder" | "monarch" | "simplestill" | "kingguard";
-    /** King Guard only: the cabinet door opened (true) or closed (false). */
-    onDoorState?: (open: boolean) => void;
+    /** The King's Guard only: its gold model (king-hydrogen-scene.ts), standing at KINGS_GUARD_PLACE. */
+    cabinet?: { root: THREE.Group; light: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget };
+    /** Compile the shaders in the background first, and call this once the model has been drawn. */
+    onReady?: () => void;
   } = {}
 ) {
 const reduced = reducedMotion;
@@ -48,6 +68,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 768 ? 1.5 : 2)); 
 renderer.setSize(stage.clientWidth, stage.clientHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // reading the shader logs stalls the GPU
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -926,8 +947,13 @@ const bubblesGroup = new THREE.Group();
 bubblesGroup.name = 'Effervescent_Hydrogen_Bubbles';
 dispenserGroup.add(bubblesGroup);
 
+const bubbleInstances = new THREE.InstancedMesh(bubbleGeo, bubbleMat, bubbleCount);
+bubbleInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+bubbleInstances.renderOrder = 3;
+bubbleInstances.frustumCulled = false;
+bubblesGroup.add(bubbleInstances);
 for (let b = 0; b < bubbleCount; b++) {
-    const bubble = new THREE.Mesh(bubbleGeo, bubbleMat);
+    const bubble = new THREE.Object3D();
     // Varied micro-bubble and cluster bubble sizes
     const scale = b % 7 === 0 ? 1.35 + Math.random() * 0.55 : 0.45 + Math.random() * 0.75;
     bubble.scale.set(scale, scale, scale);
@@ -936,8 +962,8 @@ for (let b = 0; b < bubbleCount; b++) {
         0.12 + Math.random() * 1.12,
         (Math.random() - 0.5) * 0.57
     );
-    bubble.renderOrder=3;
-    bubblesGroup.add(bubble);
+    bubble.updateMatrix();
+    bubbleInstances.setMatrixAt(b, bubble.matrix);
     bubbles.push({
         mesh: bubble,
         speed: 0.0009 + Math.random() * 0.0028,
@@ -1200,24 +1226,32 @@ if (edition === "simplestill") {
   champagneChromeSpigotMat.color.set(0xf4f4f2); champagneChromeSpigotMat.metalness = 0; champagneChromeSpigotMat.roughness = 0.55;
 }
 
-// King Guard (no product photo yet: an illustrative take on its "interactive door-state" idea):
-// the Aurora cabinet in gunmetal, with a status strip beside the door, green while it is closed
-// and amber while it is open. The door swings open and shut on its own; tapping it takes over.
-let doorTarget = 0, doorAngle = 0, doorAuto = edition === "kingguard" && !reduced, doorLed = null, doorTimer = 0;
-const DOOR_CLOSED = new THREE.Color(0x37d67a), DOOR_OPEN = new THREE.Color(0xffb347);
-function setDoor(open){
-  doorTarget = open ? 1 : 0;
-  onDoorState?.(open);
-}
-if (edition === "kingguard") {
-  exteriorSteelMat.color.set(0x2c3038); exteriorSteelMat.metalness = 0.75; exteriorSteelMat.roughness = 0.3;
-  doorLed = new THREE.Mesh(new THREE.BoxGeometry(0.022, lowerH * 0.72, 0.014),
-    new THREE.MeshBasicMaterial({ color: DOOR_CLOSED.clone(), toneMapped: false }));
-  doorLed.position.set(-W / 2 + 0.015 + leftCabW + 0.012, lowerY, D / 2 + 0.008);
-  lowerBodyGroup.add(doorLed);
-  const glow = new THREE.PointLight(0x37d67a, 0.9 * Math.PI, 0.9, 2);
-  glow.position.set(0, 0, 0.12); doorLed.add(glow);
-  doorLed.userData.glow = glow;
+// The King's Guard is a cabinet of its own: its gold model takes the prototype's place, in the light
+// it was made for. Plain boxes around its parts stand in for them under the pointer.
+let goldLight = null;
+const goldParts = [];
+if (cabinet) {
+  scene.remove(productRoot);
+  scene.add(cabinet.root);
+  goldLight = cabinet.light(renderer);
+  scene.environment = goldLight.texture;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = false;
+  for (const light of [hemiLight, leftFillLight, rimLight]) scene.remove(light);
+  keyLight.castShadow = false;
+  keyLight.intensity = 1.3;
+  keyLight.position.set(7.7, 6.5, 6.5);
+  const box = (min, max, id) => {
+    const size = max.map((v, i) => v - min[i]);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ visible: false }));
+    mesh.position.set(...min.map((v, i) => v + size[i] / 2));
+    mesh.userData.partId = id;
+    cabinet.root.add(mesh);
+    goldParts.push(mesh);
+  };
+  box([-0.343, 0, -0.241], [0.002, 0.411, 0.0005]);
+  for (const [id, [, min, max]] of Object.entries(KINGS_GUARD_PARTS)) box(min, max, id);
+  cabinet.root.updateMatrixWorld(true);
 }
 
 // ── Parts: every labelled part, by the prototype's own groups. ──
@@ -1242,7 +1276,8 @@ for (const [id, g] of Object.entries(partGroups)) {
 spigotGroup.traverse(o => { if (o.isMesh) o.userData.partId = "spigot"; });
 buttonMeshes.forEach(m => { m.userData.partId = "buttons"; });
 // Visible parts only: an edition's hidden jar or panel must not catch the pointer.
-productRoot.traverseVisible(o => {
+if (cabinet) selectable.push(...goldParts);
+else productRoot.traverseVisible(o => {
   if (!o.isMesh || bubblesGroup.children.includes(o) || o === etchingPlane) return;
   selectable.push(o);
   // Each labelled part gets its own materials, so its hover tint stays on that part alone.
@@ -1257,13 +1292,14 @@ shadowPlane.material.opacity = 0.9;
 const HOVER_TINT = new THREE.Color(0x2f6bff);
 let hoveredId = null;
 let pinnedId = null; // tapped (phones) or clicked part, kept lit until tapped again
+let presenting = false; // on the scroll tour only the label lights up: the tint would hide the part being shown
 function setHovered(id){
   id = id ?? pinnedId;
   if (id === hoveredId) return;
   hoveredId = id;
   for (const m of selectable) {
     if (!m.userData.partId) continue;
-    const on = id && m.userData.partId === id;
+    const on = id && m.userData.partId === id && !(presenting && id === pinnedId);
     for (const mat of mats(m)) {
       if (!mat.emissive) continue;
       mat.emissive.copy(on ? HOVER_TINT : new THREE.Color(0));
@@ -1282,7 +1318,11 @@ function pickAt(clientX, clientY){
   return hit ? hit.object.userData.partId || null : null;
 }
 function report(clientX, clientY){ setHovered(dragging ? null : pickAt(clientX, clientY)); }
-const onMove = e => { lastPointer = { x: e.clientX, y: e.clientY }; report(e.clientX, e.clientY); };
+let pointerMoved = false;
+const onMove = e => {
+  lastPointer = { x: e.clientX, y: e.clientY };
+  pointerMoved = !dragging;
+};
 const onLeave = () => { lastPointer = null; setHovered(null); };
 renderer.domElement.addEventListener("pointermove", onMove);
 renderer.domElement.addEventListener("pointerleave", onLeave);
@@ -1298,15 +1338,17 @@ const onUp = e => {
   pinnedId = id && id !== pinnedId ? id : null;
   hoveredId = undefined; setHovered(e.pointerType === "mouse" ? id : null);
   onPick?.(pinnedId);
-  // King Guard: tapping the door opens or closes it (and stops the automatic cycle)
-  if (edition === "kingguard" && id === "door") { doorAuto = false; setDoor(!doorTarget); }
 };
 renderer.domElement.addEventListener("pointerdown", onDown);
 renderer.domElement.addEventListener("pointerup", onUp);
 
+/** The page's part list: light a part (or clear with null). */
+const highlight = id => { pinnedId = id; hoveredId = undefined; setHovered(null); };
+
 // Auto-turn pauses while the visitor interacts, and picks up again a few seconds later.
 let resumeTimer = 0;
-controls.addEventListener("start", () => { dragging = true; controls.autoRotate = false; window.clearTimeout(resumeTimer); setHovered(null); });
+let tourDragged = false;
+controls.addEventListener("start", () => { dragging = true; tourDragged = true; presentAngle = null; turnSpeed = 0; controls.autoRotate = false; window.clearTimeout(resumeTimer); setHovered(null); });
 controls.addEventListener("end", () => {
   dragging = false;
   if (!reduced) resumeTimer = window.setTimeout(() => { if (!hoveredId) controls.autoRotate = true; }, 3000);
@@ -1339,10 +1381,35 @@ const anchors = {
   door: [-0.77, 1.66, 0.87],
   handle: [-1.22, 1.58, -0.04],
 };
+if (cabinet) {
+  const { x, y, z, w } = KINGS_GUARD_PLACE;
+  for (const [id, [at]] of Object.entries(KINGS_GUARD_PARTS)) anchors[id] = [at[0] * w + x, at[1] * w + y, at[2] * w + z];
+}
 const ORDER = ["jar", "spigot", "dial", "buttons", "vents", "fan", "door", "handle"];
 const LEADER = [64, 92];
 const LEADER_NARROW = [26, 40]; // phones: short lines, so the names stay on screen
-const pillWidths = new WeakMap(); // px, alternating so neighbouring pills don't stack
+// Each label's pieces, with what was last written to them. They are moved with `translate` alone,
+// each on its own layer: no layout, and no style work for the text inside, on every frame.
+const placed = new Map();
+const pillSizes = new ResizeObserver(entries => {
+  for (const e of entries) for (const l of placed.values()) if (l.pill === e.target) l.width = e.target.offsetWidth;
+});
+const labelParts = id => {
+  const el = getLabel(id), known = placed.get(id);
+  if (known?.el === el) return known;
+  if (known) { pillSizes.unobserve(known.pill); placed.delete(id); }
+  if (!el) return null;
+  const [dot, line, pill] = el.children;
+  const label = { el, dot, line, pill, width: pill.offsetWidth, wrote: {} };
+  placed.set(id, label);
+  pillSizes.observe(pill);
+  return label;
+};
+const write = (label, key, value, apply) => {
+  if (label.wrote[key] === value) return;
+  label.wrote[key] = value;
+  apply(value);
+};
 const opaque = selectable.filter(m => mats(m).every(x => !x.transparent));
 const tmp = new THREE.Vector3(), centre = new THREE.Vector3(), toCam = new THREE.Vector3();
 let frameCount = 0;
@@ -1352,13 +1419,13 @@ function placeLabels(){
   const w = stage.clientWidth, h = stage.clientHeight;
   centre.set(0, 1.7, 0).project(camera);
   const cx = (centre.x * 0.5 + 0.5) * w, cy = (-centre.y * 0.5 + 0.5) * h;
-  const checkOcclusion = frameCount++ % 6 === 0;
+  const turnOf = frameCount++ % 12; // one part is tested per frame: each test is against the whole model
   ORDER.forEach((id, i) => {
-    const el = getLabel(id);
-    if (!el) return;
+    const label = labelParts(id);
+    if (!label) return;
     const a = anchors[id];
     const world = tmp.set(a[0], a[1], a[2]);
-    if (checkOcclusion) {
+    if (turnOf === i || frameCount === 1) {
       // Hidden behind the Aurora itself? Then the label steps back.
       const dist = camera.position.distanceTo(world);
       toCam.copy(world).sub(camera.position).normalize();
@@ -1372,84 +1439,116 @@ function placeLabels(){
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
     const Ld = (w < 560 ? LEADER_NARROW : LEADER)[i % 2];
-    el.style.setProperty("--ax", ax.toFixed(1) + "px");
-    el.style.setProperty("--ay", ay.toFixed(1) + "px");
-    const ex = ax + dx * Ld, ey = ay + dy * Ld;
-    el.style.setProperty("--ex", ex.toFixed(1) + "px");
-    el.style.setProperty("--ey", ey.toFixed(1) + "px");
-    el.style.setProperty("--len", Ld + "px");
-    el.style.setProperty("--ang", Math.atan2(dy, dx).toFixed(4) + "rad");
-    el.dataset.side = dx < 0 ? "left" : "right";
+    const ex = ax + dx * Ld, ey = ay + dy * Ld, left = dx < 0;
     // Keep the name inside the stage: slide it in from the edge if it would run off.
-    const pill = el.lastElementChild;
-    if (pill && (frameCount % 30 === 1 || !pillWidths.has(pill))) pillWidths.set(pill, pill.offsetWidth);
-    const pw = pillWidths.get(pill) || 0;
-    const px = dx < 0 ? Math.max(ex, pw + 2) : Math.min(ex, w - pw - 2);
-    el.style.setProperty("--px", px.toFixed(1) + "px");
-    el.style.setProperty("--py", Math.min(h - 16, Math.max(16, ey)).toFixed(1) + "px");
-    el.dataset.hidden = occluded[id] ? "1" : "0";
-    el.dataset.active = hoveredId === id ? "1" : "0";
+    const px = left ? Math.max(ex, label.width + 2) : Math.min(ex, w - label.width - 2);
+    const py = Math.min(h - 16, Math.max(16, ey));
+    const X = ax.toFixed(2), Y = ay.toFixed(2);
+    write(label, "dot", `calc(${X}px - 50%) calc(${Y}px - 50%)`, v => { label.dot.style.translate = v; });
+    write(label, "line", `${X}px ${Y}px`, v => { label.line.style.translate = v; });
+    write(label, "angle", Math.atan2(dy, dx).toFixed(4) + "rad", v => { label.line.style.rotate = v; });
+    write(label, "length", Ld + "px", v => { label.line.style.width = v; });
+    write(label, "pill", `calc(${px.toFixed(2)}px - ${left ? 100 : 0}%) calc(${py.toFixed(2)}px - 50%)`, v => { label.pill.style.translate = v; });
+    write(label, "hidden", occluded[id] ? "1" : "0", v => { label.el.dataset.hidden = v; });
+    write(label, "active", hoveredId === id ? "1" : "0", v => { label.el.dataset.active = v; });
   });
 }
 
-// Only render while on screen.
-let visible = true;
-const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
-io.observe(stage);
 
-let raf = 0, clockTime = 0;
-function animate(){
-  raf = requestAnimationFrame(animate);
-  if (!visible || document.hidden) return;
-  clockTime += 0.016;
-  if (!reduced) {
-    // Hydrogen micro-bubbles rise through the water (the prototype's own motion).
-    for (const b of bubbles) {
-      b.mesh.position.y += b.speed;
-      b.mesh.position.x += Math.sin(clockTime * 2.4 + b.wobbleOffset) * 0.0008;
-      if (b.mesh.position.y > 1.24) b.mesh.position.y = 0.12;
-    }
+let clockTime = 0;
+// One pass for flat see-through parts: by default three draws each side separately and works out
+// their shaders again every frame.
+scene.traverse(o => {
+  const m = o.material;
+  if (m && m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
+});
+// The home page's scroll tour: the scroll turns the model from part to part, near its front, resting
+// on each. Dragging it takes over until the next part.
+const PRESENT = { jar: .3, spigot: .18, dial: -.12, door: -.38 };
+const frontAngle = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) * .5;
+let presentAngle = null, turnSpeed = 0, shownPart = null;
+/** `at`: how far along `ids` the tour is (1.5 is the middle of the second part), or null when it is over. */
+const tour = (ids, at) => {
+  const id = at === null ? null : ids[Math.min(ids.length - 1, Math.floor(at))] ?? null;
+  if (id !== shownPart) {
+    if (shownPart === null) turnSpeed = 0;
+    shownPart = id;
+    presenting = id !== null;
+    tourDragged = false;
+    highlight(id);
+    window.clearTimeout(resumeTimer);
+    controls.autoRotate = id === null && !reduced;
   }
-  if (edition === "kingguard") {
-    if (doorAuto && (doorTimer += 0.016) > 3.4) { doorTimer = 0; setDoor(!doorTarget); }
-    doorAngle += (doorTarget - doorAngle) * (reduced ? 1 : 0.06);
-    doorPivotGroup.rotation.y = -doorAngle * 1.65; // swings out on its left hinge
-    doorLed.material.color.copy(DOOR_CLOSED).lerp(DOOR_OPEN, doorAngle);
-    doorLed.userData.glow.color.copy(doorLed.material.color);
+  if (id === null) { presentAngle = null; return; }
+  if (tourDragged) return;
+  // Rest around the middle of each part, turn across the change to the next.
+  const from = Math.max(0, Math.min(ids.length - 1, Math.floor(at - .5))), to = Math.min(ids.length - 1, from + 1);
+  const t = Math.min(1, Math.max(0, (at - .5 - from - .15) / .7));
+  const a = PRESENT[ids[from]] ?? 0, b = PRESENT[ids[to]] ?? 0;
+  presentAngle = frontAngle + a + (b - a) * t * t * (3 - 2 * t);
+};
+const upAxis = new THREE.Vector3(0, 1, 0), fromTarget = new THREE.Vector3();
+function turnToPresent(dt){
+  if (presentAngle === null || dragging) return;
+  fromTarget.copy(camera.position).sub(controls.target);
+  const away = Math.atan2(fromTarget.x, fromTarget.z) - presentAngle;
+  // A critically damped follow: it eases in as well as out, and a long way round is taken calmly.
+  const rate = 6, x = Math.max(-.5, Math.min(.5, Math.atan2(Math.sin(away), Math.cos(away))));
+  const k = (turnSpeed + rate * x) * dt, fade = Math.exp(-rate * dt);
+  turnSpeed = (turnSpeed - rate * k) * fade;
+  camera.position.copy(controls.target).add(fromTarget.applyAxisAngle(upAxis, (x + k) * fade - x));
+}
+const stopFrames = modelFrames(stage, renderer, (dt) => {
+  clockTime += dt;
+  if (!reduced && bubblesGroup.visible && dispenserGroup.visible) {
+    // Hydrogen micro-bubbles rise through the water (the prototype's own motion).
+    for (let i = 0; i < bubbles.length; i++) {
+      const b = bubbles[i];
+      b.mesh.position.y += b.speed * dt * 60;
+      b.mesh.position.x += Math.sin(clockTime * 2.4 + b.wobbleOffset) * 0.0008 * dt * 60;
+      if (b.mesh.position.y > 1.24) b.mesh.position.y = 0.12;
+      b.mesh.updateMatrix();
+      bubbleInstances.setMatrixAt(i, b.mesh.matrix);
+    }
+    bubbleInstances.instanceMatrix.needsUpdate = true;
   }
   // While turning by itself, keep the hover on whatever is now under the pointer.
-  if (controls.autoRotate && lastPointer && !dragging) report(lastPointer.x, lastPointer.y);
-  zoom.update();
-  controls.update();
+  if ((controls.autoRotate || pointerMoved) && lastPointer && !dragging) {
+    report(lastPointer.x, lastPointer.y);
+    pointerMoved = false;
+  }
+  zoom.update(dt);
+  turnToPresent(dt);
+  controls.update(dt);
   renderer.render(scene, camera);
   placeLabels();
-}
-animate();
+}, onReady && { scene, camera, onReady });
 
 const dispose = () => {
   zoom.dispose();
   renderer.domElement.removeEventListener("pointerdown", onDown);
   renderer.domElement.removeEventListener("pointerup", onUp);
-  cancelAnimationFrame(raf);
+  stopFrames();
   window.clearTimeout(resumeTimer);
   sizeObserver.disconnect();
-  io.disconnect();
+  pillSizes.disconnect();
   controls.dispose();
   renderer.domElement.removeEventListener("pointermove", onMove);
   renderer.domElement.removeEventListener("pointerleave", onLeave);
+  if (cabinet) scene.add(productRoot); // set aside, but its textures and shapes are still to be released
+  goldLight?.dispose();
   scene.traverse(o => {
     if (o.geometry) o.geometry.dispose();
     const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of ms) { for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); }
   });
+  bubbleInstances.dispose();
   neutralEnvMap.dispose();
   illuminatedGlassEnv.dispose();
   renderer.dispose();
   renderer.domElement.remove();
 };
-/** The page's part list: light a part (or clear with null). */
-const highlight = id => { pinnedId = id; hoveredId = undefined; setHovered(null); };
-return Object.assign(dispose, { zoomIn: zoom.zoomIn, zoomOut: zoom.zoomOut, highlight, toggleDoor: () => { doorAuto = false; setDoor(!doorTarget); } });
+return Object.assign(dispose, { zoomIn: zoom.zoomIn, zoomOut: zoom.zoomOut, highlight, tour });
 } finally {
   THREE.ColorManagement.enabled = colorManagement;
 }

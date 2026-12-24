@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { mountWhenSettled } from "@/components/three/render-loop";
+import { donePreparing } from "@/lib/stage-work";
 import { ModelSkeleton } from "@/components/three/model-skeleton";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,7 +15,7 @@ import { techTabs } from "@/data/airguard-technology";
 import { useIsDark } from "@/hooks/use-is-dark";
 import { setXpLight } from "@/lib/xp-light";
 import { useMotionPreference as useReducedMotion } from "@/hooks/use-motion-preference";
-import { EASE } from "@/lib/motion";
+import { DUR, EASE } from "@/lib/motion";
 
 /*
  * AirGuard XP up close: the interactive 3D model, with no control panel. Every part carries a
@@ -89,47 +91,42 @@ export function AirGuard3D() {
     };
   }, []);
 
-  // three.js runs only in the browser; the model mounts while the section is still a few screens away.
+  // Leave the poster in place during fast scrolling.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     let cleanup: ((() => void) & SceneApi) | undefined;
     let cancelled = false;
-    const io = new IntersectionObserver(
-      async ([e]) => {
-        if (!e.isIntersecting || cleanup) return;
-        io.disconnect();
-        try {
-          const { mountAirGuard } = await loadXpScene();
-          if (cancelled) return;
-          cleanup = mountAirGuard(stage, {
-            getLabel: (id) => labelRefs.current[id] ?? null,
-            reducedMotion: reduceMotion,
-            onPick: setPicked,
-            numberedDots: true,
-            theme: dark ? "dark" : "light",
-            showLights: true,
-            lightCycle: LEDS.map((l) => l.hex),
-            onLightChange: (i: number) => {
-              setLed(i);
-              if (LEDS[i]) setXpLight(LEDS[i].hex);
-            },
-          });
-          viewRef.current = cleanup;
-          // Reveal once the model has drawn (two frames: shaders compiled, first picture painted),
-          // so the photo hands over to the 3D view without an empty moment.
-          requestAnimationFrame(() => requestAnimationFrame(() => !cancelled && setReady(true)));
-        } catch (err) {
-          console.error("AirGuard 3D view failed to load", err);
-          setFailed(true);
-        }
-      },
-      { rootMargin: "250% 0px" }
-    );
-    io.observe(stage);
+    const cancelMount = mountWhenSettled(stage, async () => {
+      try {
+        const { mountAirGuard } = await loadXpScene();
+        if (cancelled) return;
+        cleanup = mountAirGuard(stage, {
+          getLabel: (id) => labelRefs.current[id] ?? null,
+          reducedMotion: reduceMotion,
+          onPick: setPicked,
+          numberedDots: true,
+          plainGlass: true,
+          theme: dark ? "dark" : "light",
+          showLights: true,
+          lightCycle: LEDS.map((l) => l.hex),
+          onLightChange: (i: number) => {
+            setLed(i);
+            if (LEDS[i]) setXpLight(LEDS[i].hex);
+          },
+          // The photo hands over once the model has been drawn (its shaders compile in the background).
+          onReady: () => !cancelled && setReady(true),
+        });
+        viewRef.current = cleanup;
+      } catch (err) {
+        console.error("AirGuard 3D view failed to load", err);
+        donePreparing(stage);
+        setFailed(true);
+      }
+    });
     return () => {
       cancelled = true;
-      io.disconnect();
+      cancelMount();
       viewRef.current = null;
       cleanup?.();
       setReady(false);
@@ -143,7 +140,7 @@ export function AirGuard3D() {
       : {
           initial: { opacity: 0, y: 32 },
           whileInView: { opacity: 1, y: 0 },
-          transition: { duration: 0.9, delay, ease: EASE },
+          transition: { duration: DUR.slow, delay, ease: EASE },
         };
 
   return (
@@ -180,7 +177,7 @@ export function AirGuard3D() {
             <Link
               href={XP_QUOTE_HREF}
               data-cta=""
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-navy/15 bg-white/70 px-5 text-sm font-medium text-navy backdrop-blur-sm transition-colors hover:border-brand-500 hover:text-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 dark:border-white/15 dark:bg-white/5 dark:text-white"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-navy/15 bg-white/90 px-5 text-sm font-medium text-navy transition-colors hover:border-brand-500 hover:text-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 dark:border-white/15 dark:bg-[#16223a]/90 dark:text-white"
             >
               <MessageSquareText className="size-4" aria-hidden="true" />
               Get a quote
@@ -203,8 +200,9 @@ export function AirGuard3D() {
         >
           <div
             ref={stageRef}
+            data-pause-on-scroll=""
             role="img"
-            style={{ opacity: ready ? 1 : 0, transition: "opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1)" }}
+            style={{ opacity: ready ? 1 : 0, transition: "opacity 1.1s cubic-bezier(0.16, 1, 0.3, 1)" }}
             aria-label="Interactive 3D model of AirGuard XP, labelled: aerosol barrier, extra-oral suction, under-glass LEDs, precision lighting, display and magnification, HD camera, handle and adjustment, physical buttons. Drag to turn it."
             className="absolute inset-0"
           />
@@ -227,7 +225,7 @@ export function AirGuard3D() {
                 <span className="absolute h-px origin-left max-sm:hidden max-sm:group-data-[active=1]/label:block bg-brand-500/70 [left:var(--ax)] [top:var(--ay)] [width:var(--len)] [rotate:var(--ang)]" />
                 {/* name pill, on the outer side of the line's end */}
                 <span className="absolute -translate-y-1/2 max-sm:hidden max-sm:group-data-[active=1]/label:block [left:var(--px,var(--ex))] [top:var(--py,var(--ey))] group-data-[side=left]/label:-translate-x-full">
-                  <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] backdrop-blur-md transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/10 dark:bg-[#16223a]/90">
+                  <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/10 dark:bg-[#16223a]/90">
                     <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-navy group-data-[active=1]/label:text-white">
                       {p.name}
                     </span>
@@ -244,8 +242,8 @@ export function AirGuard3D() {
             {!ready && (
               <motion.div
                 initial={{ opacity: 1 }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: "blur(6px)" }}
-                transition={{ duration: 0.7, ease: EASE }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+                transition={{ duration: DUR.slow, ease: EASE }}
                 className="absolute inset-0"
               >
                 {failed ? (
@@ -261,7 +259,7 @@ export function AirGuard3D() {
                     >
                       <Image src={xpPoster} alt="" priority={false} sizes="(min-width: 1024px) 620px, 78vw" className="h-auto w-full drop-shadow-[0_30px_40px_rgba(23,34,54,0.18)]" />
                     </motion.div>
-                    <span aria-hidden="true" className="absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-[11px] font-medium text-navy/70 backdrop-blur-md dark:border-white/15 dark:bg-white/5 dark:text-white/75">
+                    <span aria-hidden="true" className="absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-[11px] font-medium text-navy/70 dark:border-white/15 dark:bg-[#16223a]/90 dark:text-white/75">
                       <span className="size-3 animate-spin rounded-full border-[1.5px] border-brand-500/25 border-t-brand-500 motion-reduce:animate-none" />
                       Preparing the 3D view
                     </span>
@@ -273,7 +271,7 @@ export function AirGuard3D() {
 
           {/* LED colour now showing (the model cycles through all four on its own) */}
           {ready && LEDS[led] && (
-            <div className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-2.5 rounded-full border border-white/80 bg-white/70 py-2 pl-2.5 pr-3.5 backdrop-blur-md dark:border-white/15 dark:bg-white/5">
+            <div className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-2.5 rounded-full border border-white/80 bg-white/90 py-2 pl-2.5 pr-3.5 dark:border-white/15 dark:bg-[#16223a]/90">
               <span
                 aria-hidden="true"
                 className="size-3 rounded-full ring-1 ring-navy/15 transition-[background-color,box-shadow] duration-700 dark:ring-white/25"
@@ -287,7 +285,7 @@ export function AirGuard3D() {
 
           {/* Zoom in / out */}
           {ready && (
-            <div className="absolute right-2 top-2 z-10 flex flex-col overflow-hidden rounded-full border backdrop-blur-md lg:right-16 2xl:right-2 border-white/80 bg-white/70 text-navy/70">
+            <div className="absolute right-2 top-2 z-10 flex flex-col overflow-hidden rounded-full border lg:right-16 2xl:right-2 border-white/80 bg-white/90 text-navy/70">
               <button
                 type="button"
                 onClick={() => viewRef.current?.zoomIn()}
@@ -313,7 +311,7 @@ export function AirGuard3D() {
           {/* How to interact */}
           {ready && (
             <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center">
-              <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/70 px-4 py-2 text-xs text-navy/70 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+              <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2 text-xs text-navy/70 dark:border-white/10 dark:bg-[#16223a]/90">
                 <span className="inline-flex items-center gap-1.5">
                   <Hand className="size-3.5" aria-hidden="true" /> Drag to turn
                 </span>
@@ -438,7 +436,7 @@ export function AirGuardStage({ variant = "xp" }: { variant?: "xp" | "mp" }) {
             <span className="absolute h-px origin-left bg-brand-500/70 [left:var(--ax)] [top:var(--ay)] [width:var(--len)] [rotate:var(--ang)]" />
             {/* name pill, on the outer side of the line's end */}
             <span className="absolute -translate-y-1/2 [left:var(--ex)] [top:var(--ey)] group-data-[side=left]/label:-translate-x-full">
-              <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] backdrop-blur-md transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/10 dark:bg-[#16223a]/90">
+              <span className="mx-1.5 block w-max max-w-[300px] rounded-xl border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_10px_24px_-14px_rgba(23,34,54,0.55)] transition-colors group-data-[active=1]/label:border-brand-500 group-data-[active=1]/label:bg-brand-500 dark:border-white/10 dark:bg-[#16223a]/90">
                 <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-navy group-data-[active=1]/label:text-white">
                   {p.name}
                 </span>
@@ -461,7 +459,7 @@ export function AirGuardStage({ variant = "xp" }: { variant?: "xp" | "mp" }) {
       {/* How to interact */}
       {ready && (
         <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center">
-          <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/70 px-4 py-2 text-xs text-navy/70 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
+          <p className="inline-flex items-center gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2 text-xs text-navy/70 dark:border-white/10 dark:bg-[#16223a]/90">
             <span className="inline-flex items-center gap-1.5">
               <Hand className="size-3.5" aria-hidden="true" /> Drag to turn
             </span>

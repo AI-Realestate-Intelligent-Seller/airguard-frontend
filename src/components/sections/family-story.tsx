@@ -140,15 +140,13 @@ const proof = [
 
 /*
  * Scroll (desktop), in screens (svh):
- *   -100 –   0  the Journey scrolls up from below as the hero lets go; the hero's ring swirls
- *               down its drain and the stream comes out of this section's top edge
- *      0 – 100  pinned: the stream runs down beside the numbers, its cards opening out one by one
- *    100 – 200  the finished view holds
- *    200 – 300  Our World opens over the Journey as four rising shutters; the Journey dims beneath it
+ *   -100 –   0  the Journey scrolls up from below as the hero lets go
+ *      0 – 100  pinned: the cards play in one by one, then the finished view holds
+ *    100 – 200  Our World opens over the Journey as four rising shutters; the Journey dims beneath it
  */
-const PINNED_SVH = 300; // keep in step with the track height (PINNED_SVH + 100)
+const PINNED_SVH = 200; // keep in step with the track height (PINNED_SVH + 100)
 /** Hand-off to Our World, which pins over this frame and opens as rising shutters. */
-const COVER = [200 / PINNED_SVH, 1] as const;
+const COVER = [100 / PINNED_SVH, 1] as const;
 /** Seconds between one card and the next as they play in (phones / reduced motion). */
 const STAGGER = 0.22;
 const CARD_IN = 0.8;
@@ -401,7 +399,7 @@ function StepCard({
         initial={reduceMotion || flown ? { opacity: 0 } : { opacity: 0, x: 60, scale: 0.95 }}
         animate={on ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0 }}
         transition={on ? { duration: reduceMotion ? 0.3 : flown ? 0.3 : CARD_IN, delay, ease: EASE } : { duration: 0.2 }}
-        className="relative isolate min-w-0 flex-1 origin-left overflow-hidden rounded-2xl border border-white/80 bg-white/70 shadow-[0_14px_40px_-26px_rgba(23,34,54,0.45),inset_0_1px_0_#ffffff] backdrop-blur-md dark:border-white/10"
+        className="relative isolate min-w-0 flex-1 origin-left overflow-hidden rounded-2xl border border-white/80 bg-white/70 shadow-[0_14px_40px_-26px_rgba(23,34,54,0.45),inset_0_1px_0_#ffffff] dark:border-white/10"
       >
         {/* Contextual photo, fading in from the right behind the button */}
         <div className="pointer-events-none absolute inset-y-0 right-[176px] -z-10 hidden w-[22%] sm:block">
@@ -509,7 +507,7 @@ export function FamilyStory() {
   return (
     // Follows the hero: it scrolls up from below as the hero lets go, then pins (desktop).
     // Phones: starts right under the hero's closed circle (the hero sets the overlap, see hero.tsx).
-    <div id={JOURNEY_TRACK_ID} ref={trackRef} className="relative z-20 max-lg:mt-[calc(-1*var(--hero-ring-overlap,0px))] lg:h-[400svh]">
+    <div id={JOURNEY_TRACK_ID} ref={trackRef} className="relative z-20 max-lg:mt-[calc(-1*var(--hero-ring-overlap,0px))] lg:h-[300svh]">
       <motion.div ref={frameRef} className="lg:sticky lg:top-0 lg:h-[100svh]">
         <Section
           id="journey"
@@ -542,9 +540,10 @@ export function FamilyStory() {
               {/* a cool navy cast so the white room sits in the panel's colours */}
               <div className="absolute inset-0 hidden bg-[#0a1e3c]/45 mix-blend-multiply dark:block" />
               <motion.div
-                className="absolute left-[18%] top-[16%] h-[46%] w-[70%] mix-blend-screen [mask-image:radial-gradient(closest-side,#000_0%,#0007_45%,transparent_100%)]"
-                initial={{ backgroundColor: "#dfe9ff", opacity: 0.35 }}
-                animate={reduceMotion ? undefined : { backgroundColor: ["#dfe9ff", "#5d8bff", "#dfe9ff"], opacity: [0.35, 0.6, 0.35] }}
+                // only while on screen, and opacity alone: animating the colour would repaint the photo every frame
+                className="absolute left-[18%] top-[16%] h-[46%] w-[70%] bg-[radial-gradient(closest-side,#5d8bff_0%,#5d8bff77_45%,transparent_100%)] mix-blend-screen"
+                initial={{ opacity: 0.12 }}
+                whileInView={reduceMotion ? undefined : { opacity: [0.12, 0.6, 0.12] }}
                 transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
               />
             </motion.div>
@@ -678,7 +677,7 @@ export function FamilyStory() {
             </ol>
 
             {/* Credentials */}
-            <ul className="grid overflow-hidden rounded-2xl border border-white/80 bg-white/70 shadow-[0_14px_40px_-28px_rgba(23,34,54,0.45)] backdrop-blur-md sm:grid-cols-3 dark:border-white/10">
+            <ul className="grid overflow-hidden rounded-2xl border border-white/80 bg-white/70 shadow-[0_14px_40px_-28px_rgba(23,34,54,0.45)] sm:grid-cols-3 dark:border-white/10">
               {proof.map(({ icon: Icon, label }, i) => (
                 <li
                   key={label}

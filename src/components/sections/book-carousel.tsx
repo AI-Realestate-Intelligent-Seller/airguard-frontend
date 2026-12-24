@@ -24,7 +24,7 @@ import { EASE } from "@/lib/motion";
 
 const price = (n: number) => `$${n.toFixed(2)}`;
 /** Spring stiffness (critically damped). */
-const K = 70;
+const K = 42;
 /** Drift: idle time before it starts, and time per book (ms). */
 const DRIFT_AFTER = 3500;
 const DRIFT_EVERY = 4200;
@@ -62,6 +62,7 @@ export function BookCarousel({ books }: { books: (StoreBook & { coverPosition?: 
     let lastAct = performance.now();
     let lastDrift = 0;
     let shown = 0;
+    let drawnAt = NaN; // the position last drawn
     let raf = 0;
     let prev = performance.now();
 
@@ -72,6 +73,7 @@ export function BookCarousel({ books }: { books: (StoreBook & { coverPosition?: 
       stage.style.setProperty("--bw", `${W}px`);
       stage.style.setProperty("--bh", `${Math.round(W * 1.5)}px`);
       stage.style.setProperty("--bt", `${Math.round(W * 0.13)}px`);
+      drawnAt = NaN; // laid out anew: draw again even if nothing is moving
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -128,7 +130,10 @@ export function BookCarousel({ books }: { books: (StoreBook & { coverPosition?: 
           }
         }
       }
-      render();
+      if (pos !== drawnAt) {
+        drawnAt = pos;
+        render();
+      }
     };
     raf = requestAnimationFrame(frame);
 
@@ -289,10 +294,9 @@ export function BookCarousel({ books }: { books: (StoreBook & { coverPosition?: 
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={book.id}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(4px)" }}
-              transition={{ duration: 0.35, ease: EASE }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } }}
+              exit={{ opacity: 0, ...(reduce ? null : { y: -8 }), transition: { duration: 0.2, ease: "easeIn" } }}
             >
               <p className="flex items-center justify-center gap-2 text-xs font-medium uppercase tracking-[0.08em] text-navy/50 dark:text-white/50">
                 <span className="tabular-nums">

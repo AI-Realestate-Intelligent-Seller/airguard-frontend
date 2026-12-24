@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { visibleFrames } from "@/components/three/render-loop";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -15,10 +16,10 @@ import { EASE } from "@/lib/motion";
  *
  * Opening (plays once the site intro has lifted):
  *   gather   0 – 0.8 s    the cards fly in and gather into one loose stack in the middle
- *   circle   0.8 – 2.4 s  they fan out into a circle, every card a spoke, and the circle turns once
+ *   circle   0.7 – 2.6 s  they fan out into a circle, every card a spoke, and the circle turns once
  *   found    2.4 – 3.2 s  one card (the one that will sit in the middle of the arc) leaves the
  *                         circle, comes to the centre and stands forward
- *   open     3.2 – 4.3 s  the circle opens out into the arc around it, and the hero's words appear
+ *   open     3.2 – 4.6 s  the circle opens out into the arc around it, and the hero's words appear
  *                         (onReveal) as it does
  * Then the arc: tall cards on the inside of a wide curve (the edges come toward the viewer, turn
  * in and lift a little), flowing sideways by itself, slowing under the pointer, dragged or swiped
@@ -45,9 +46,11 @@ const DESIGN_H = CARD_H + 120;
 /** The opening's circle: radius (design px) and card scale. */
 const CIRCLE_R = 300;
 const CIRCLE_SCALE = 0.62;
-const INTRO_END = 4.3; // s
+const INTRO_END = 4.6; // s
+/** After the site intro: wait for its overlay to have mostly faded, or the gathering plays unseen (ms). */
+const AFTER_INTRO = 550;
 /** When the hero's words are told to appear (s into the opening). */
-const TEXT_AT = 3.35;
+const TEXT_AT = 3.4;
 
 /** Each brand's accent and studio surface (as on the old ring, so the brands read the same everywhere). */
 const BRAND_STYLE: Record<RingCard["brand"], { tint: string; accent: string }> = {
@@ -226,7 +229,6 @@ export function HeroArc({
     /** The opening's circle, sized to the screen (design px), and its card scale. */
     circleR: CIRCLE_R,
     circleS: CIRCLE_SCALE,
-    visible: true,
     /** When the opening started (ms), or null while the site intro is still up. */
     born: null as number | null,
     /** The cards in the opening, left to right along the arc, and where each sits on the arc. */
@@ -238,8 +240,9 @@ export function HeroArc({
   });
   const flags = useRef({ reducedMotion, paused, onReveal });
   useEffect(() => {
-    flags.current = { reducedMotion, paused, onReveal };
-  }, [reducedMotion, paused, onReveal]);
+    // the arc rests behind an open preview (its blurred backdrop would be redrawn for every step)
+    flags.current = { reducedMotion, paused: paused || !!preview, onReveal };
+  }, [reducedMotion, paused, preview, onReveal]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the preview portals into <body>, which only exists on the client
@@ -263,8 +266,8 @@ export function HeroArc({
     let revealed = false;
 
     // Start the opening once the site intro has lifted (it covers the page on a first visit).
-    const start = () => {
-      if (st.born === null) st.born = performance.now();
+    const start = (wait = 0) => {
+      if (st.born === null) st.born = performance.now() + wait;
     };
     let mo: MutationObserver | null = null;
     const intro = wrap.closest<HTMLElement>(".ag-intro-content");
@@ -274,7 +277,7 @@ export function HeroArc({
     if (reducedNow) st.born = -1e9;
     else if (!intro || intro.dataset.phase !== "intro") start();
     else {
-      mo = new MutationObserver(() => intro.dataset.phase !== "intro" && start());
+      mo = new MutationObserver(() => intro.dataset.phase !== "intro" && start(AFTER_INTRO));
       mo.observe(intro, { attributes: true, attributeFilter: ["data-phase"] });
     }
 
@@ -296,22 +299,22 @@ export function HeroArc({
           const enter: Pose = { x: jitter * 14, y: 420, z: 0, ry: 0, rz: jitter * 2, s: 0.4, o: 0 };
           const stack: Pose = { x: (j - m / 2) * 4, y: -j * 2, z: j * 2, ry: 0, rz: jitter * 0.8, s: st.circleS * 0.92, o: 1 };
           // circle: a spoke each, the circle turning once
-          const spin = 360 * easeInOut((t - 0.8) / 1.7);
+          const spin = 360 * smooth((t - 0.7) / 1.9); // an even turn
           const ang = -160 + (320 * j) / Math.max(1, m - 1) + spin;
           const ar = (ang * Math.PI) / 180;
           const circle: Pose = { x: st.circleR * Math.sin(ar), y: -st.circleR * Math.cos(ar), z: 0, ry: 0, rz: ang, s: st.circleS, o: 1 };
           const arc = arcPose(st.cast[j].a);
           const g = smooth((t - j * 0.03) / 0.8);
-          const c = smooth((t - 0.8) / 0.55);
+          const c = smooth((t - 0.75) / 0.75);
           const inCircle = mix(mix(enter, stack, g), circle, c);
           if (i === featured) {
             // found: out of the circle to the centre, standing forward, then into its place on the arc
             const front: Pose = { x: 0, y: 0, z: 160, ry: 0, rz: 0, s: 1.04, o: 1 };
             const f = easeInOut((t - 2.4) / 0.75);
-            const o = easeInOut((t - 3.35) / 0.9);
+            const o = smooth((t - 3.3) / 1.2);
             pose = mix(mix(inCircle, front, f), arc, o);
           } else {
-            const o = easeInOut((t - 3.2 - (Math.abs(st.cast[j].a) / SPAN) * 0.15) / 1);
+            const o = smooth((t - 3.2 - (Math.abs(st.cast[j].a) / SPAN) * 0.15) / 1.2);
             pose = mix(inCircle, arc, o);
           }
         } else {
@@ -345,14 +348,7 @@ export function HeroArc({
     const ro = new ResizeObserver(fit);
     ro.observe(wrap);
 
-    const io = new IntersectionObserver(([e]) => (st.visible = e.isIntersecting));
-    io.observe(wrap);
-
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.1);
-      last = now;
+    const stopFrames = visibleFrames(wrap, (dt, now) => {
       const { reducedMotion: rm, paused: p } = flags.current;
       const done = st.born !== null && (now - st.born) / 1000 >= INTRO_END;
       st.open = done;
@@ -360,7 +356,7 @@ export function HeroArc({
         revealed = true;
         flags.current.onReveal?.();
       }
-      if (st.visible && !st.drag) {
+      if (!st.drag) {
         // the arc only starts to flow once the opening has finished
         if (!rm && done) {
           const goal = p ? 0 : st.target;
@@ -369,9 +365,7 @@ export function HeroArc({
         }
         place(now);
       }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+    });
 
     // Drag / swipe (once the arc is open), tracked on window so a click still reaches the card.
     const onMove = (e: globalThis.PointerEvent) => {
@@ -396,10 +390,9 @@ export function HeroArc({
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
-      cancelAnimationFrame(raf);
+      stopFrames();
       mo?.disconnect();
       ro.disconnect();
-      io.disconnect();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);

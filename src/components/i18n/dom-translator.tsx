@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { useLocale } from "@/i18n/locale";
 import { PHRASES } from "@/i18n/phrases";
 import { PAGE_PHRASES } from "@/i18n/phrases-pages";
+import { ARCANE_HERB_PHRASES } from "@/i18n/phrases-arcane-herb";
+import { KING_HYDROGEN_PHRASES } from "@/i18n/phrases-king-hydrogen";
+import { QDDU_PHRASES } from "@/i18n/phrases-qddu";
 
 /*
  * Translates page copy in place. Components keep their English source; when the language is
@@ -25,7 +28,7 @@ export function DomTranslator() {
   const locale = useLocale();
 
   useEffect(() => {
-    const dict = locale === "en" ? null : { ...PHRASES[locale], ...PAGE_PHRASES[locale] };
+    const dict = locale === "en" ? null : { ...PHRASES[locale], ...PAGE_PHRASES[locale], ...QDDU_PHRASES[locale], ...KING_HYDROGEN_PHRASES[locale], ...ARCANE_HERB_PHRASES[locale] };
     const translate = (en: string) => {
       if (!dict) return en;
       const m = en.match(/^(\s*)([\s\S]*?)(\s*)$/)!;

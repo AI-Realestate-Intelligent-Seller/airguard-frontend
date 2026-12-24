@@ -14,6 +14,7 @@ import { HeroArc } from "@/components/sections/hero-arc";
 import { OUR_WORLD_TRACK_ID, OUR_WORLD_TOUR_START, OUR_WORLD_TOUR_START_PHONE } from "@/components/sections/our-world-stage";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { glideTo } from "@/lib/glide";
 import { EASE } from "@/lib/motion";
 import { useT } from "@/i18n/locale";
 
@@ -47,10 +48,10 @@ function TitleWords({
               ? { opacity: 0 }
               : isMobile
               ? { opacity: 0, y: 14 }
-              : { opacity: 0, y: 24, scale: 0.88, filter: "blur(12px)" }
+              : { opacity: 0, y: 24, scale: 0.94, filter: "blur(8px)" }
           }
           animate={show ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" } : undefined}
-          transition={{ duration: 0.6, delay: delay + i * 0.08, ease: EASE }}
+          transition={{ duration: 0.9, delay: delay + i * 0.09, ease: EASE }}
         >
           {w}
           {i < words.length - 1 ? " " : ""}
@@ -67,7 +68,7 @@ function FadeUp({ children, delay, className, style, show = true }: { children: 
       style={style}
       initial={{ opacity: 0, y: 14 }}
       animate={show ? { opacity: 1, y: 0 } : undefined}
-      transition={{ duration: 0.6, delay, ease: EASE }}
+      transition={{ duration: 0.9, delay, ease: EASE }}
     >
       {children}
     </motion.div>
@@ -81,35 +82,8 @@ function FadeUp({ children, delay, className, style, show = true }: { children: 
  * pinned scroll story; the Journey simply follows it.
  */
 
-const GLIDE_MS = 2800;
-const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
-/** Eased scroll to `top`; any wheel, touch or key input hands control straight back. */
-function glideTo(top: number, duration = GLIDE_MS) {
-  const from = window.scrollY;
-  const start = performance.now();
-  const root = document.documentElement;
-  const prevBehavior = root.style.scrollBehavior;
-  root.style.scrollBehavior = "auto"; // the global smooth-scroll would fight each step
-  let raf = 0;
-  const stop = () => {
-    cancelAnimationFrame(raf);
-    root.style.scrollBehavior = prevBehavior;
-    window.removeEventListener("wheel", stop);
-    window.removeEventListener("touchstart", stop);
-    window.removeEventListener("keydown", stop);
-  };
-  const step = (now: number) => {
-    const t = Math.min(1, (now - start) / duration);
-    window.scrollTo(0, from + (top - from) * easeInOutCubic(t));
-    if (t < 1) raf = requestAnimationFrame(step);
-    else stop();
-  };
-  window.addEventListener("wheel", stop, { passive: true });
-  window.addEventListener("touchstart", stop, { passive: true });
-  window.addEventListener("keydown", stop);
-  raf = requestAnimationFrame(step);
-}
+/** "Explore Our Brands" travels about five screens, through the Journey and the cards opening. */
+const GLIDE_MS = 6500;
 
 /** Scroll position for a point (0–1) along a pinned track. */
 function trackPoint(track: HTMLElement | null, at: number) {
@@ -129,10 +103,10 @@ export function Hero() {
 
   /** "Explore Our Brands": straight to the four brand cards, all of them in and ready to open. */
   const goToCards = () => {
-    const top = trackPoint(document.getElementById(OUR_WORLD_TRACK_ID), window.innerWidth >= 1024 ? OUR_WORLD_TOUR_START : OUR_WORLD_TOUR_START_PHONE);
-    if (top === null) return;
-    if (shouldReduceMotion) window.scrollTo({ top, behavior: "auto" });
-    else glideTo(top);
+    const track = document.getElementById(OUR_WORLD_TRACK_ID);
+    const top = () => trackPoint(track, window.innerWidth >= 1024 ? OUR_WORLD_TOUR_START : OUR_WORLD_TOUR_START_PHONE) ?? window.scrollY;
+    if (shouldReduceMotion) window.scrollTo({ top: top(), behavior: "instant" });
+    else glideTo(top, GLIDE_MS);
   };
 
   return (
@@ -157,7 +131,7 @@ export function Hero() {
         <HeroArc reducedMotion={shouldReduceMotion} paused={menuOpen} onReveal={reveal} />
       </motion.div>
       {/* a soft glow behind the words keeps them readable over the cards */}
-      <div aria-hidden className="hero-text-scrim pointer-events-none absolute inset-0 z-10" />
+      <div aria-hidden className={cn("hero-text-scrim pointer-events-none absolute inset-0 z-10 transition-opacity duration-500", !showText && "opacity-0")} />
 
       {/* ── copy (clicks pass through to the cards, except on its own links) ── */}
       <Container className="pointer-events-none relative z-20 flex flex-col items-center text-center [&_a]:pointer-events-auto">

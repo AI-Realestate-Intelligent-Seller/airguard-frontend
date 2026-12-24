@@ -18,25 +18,13 @@ const GENESIS: Caption[] = [
 /** Before Arcane Herb, just the flower: it unfolds, holds a moment, then drops into Arcane Herb. */
 const INFUSION: Caption[] = [{ kicker: "Arcane Herb", title: "Small batch, carefully made.", line: "Pure herbs, pure healing." }];
 
-/** Before King Hydrogen: atoms → water molecules → DNA → a drop that falls into King Hydrogen. */
+/** Before King Hydrogen, played by the scroll: atoms → water molecules → DNA → a drop that falls into King Hydrogen. */
 export function GenesisStory() {
   // between AirGuard and King Hydrogen, which share one blue-white (and one navy in dark mode)
-  return <ParticleBridge id="genesis" kind="genesis" carryDrop captions={GENESIS} glow="#7fb6ff" />;
+  return <ParticleBridge id="genesis" kind="genesis" captions={GENESIS} glow="#7fb6ff" />;
 }
 
-/** Before Arcane Herb: the flower unfolds from a bud, holds, and drops into Arcane Herb (which opens where it lands). */
+/** Before Arcane Herb, played by the scroll: a bud unfolds into a flower, holds, and its petals fall into Arcane Herb. */
 export function InfusionStory() {
-  return (
-    <ParticleBridge
-      id="relay"
-      kind="infusion"
-      dropOnLeave
-      bloom
-      captions={INFUSION}
-      beats={[0]}
-      chapters={[3]}
-      end={4.2}
-      glow="#a6d6b4"
-    />
-  );
+  return <ParticleBridge id="relay" kind="infusion" captions={INFUSION} glow="#a6d6b4" />;
 }

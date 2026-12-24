@@ -124,8 +124,8 @@ function CountUp({ to, run }: { to: number; run: boolean }) {
 
 /**
  * Scroll-driven entry for card `index` of four, staggered with a little overlap: the card opens
- * like an aperture from its middle (top and bottom edges part), its photo sharpening out of a
- * zoomed blur, a thin line of the brand's colour riding each opening edge, then its caption rises.
+ * like an aperture from its middle (top and bottom edges part), its photo brightening
+ * and settling out of a zoom, a thin line of the brand's colour riding each opening edge, then its caption rises.
  */
 function useCardEntry(show: MotionValue<number>, index: number, reduceMotion: boolean) {
   const own = useTransform(show, (v) => smooth(v * 3.4 - index * 0.8));
@@ -134,9 +134,8 @@ function useCardEntry(show: MotionValue<number>, index: number, reduceMotion: bo
     clipPath: useTransform(own, (e) => (e >= 1 || reduceMotion ? "none" : `inset(${half(e).toFixed(2)}% 0 ${half(e).toFixed(2)}% 0)`)),
     opacity: useTransform(own, (e) => (reduceMotion ? Math.min(1, e * 2) : Math.min(1, e * 6))),
     imgScale: useTransform(own, (e) => (reduceMotion ? 1 : 1 + (1 - e) * 0.32)),
-    imgFilter: useTransform(own, (e) =>
-      e >= 1 || reduceMotion ? "none" : `blur(${(10 * (1 - e)).toFixed(2)}px) brightness(${(0.65 + 0.35 * e).toFixed(3)})`
-    ),
+    /** A shade over the photo that lifts as the card opens. */
+    veil: useTransform(own, (e) => (reduceMotion ? 0 : 0.4 * (1 - e))),
     /** The two light lines on the opening edges: brightest mid-way, gone once the card is open. */
     edgeTop: useTransform(own, (e) => `${half(e).toFixed(2)}%`),
     edgeBottom: useTransform(own, (e) => `${half(e).toFixed(2)}%`),
@@ -361,15 +360,17 @@ export function OurWorld({
                     }
                   }}
                   className={cn(
-                    "group relative min-h-[64px] cursor-pointer select-none overflow-hidden outline-none transition-[flex-grow,min-width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4067b1] motion-reduce:transition-none",
+                    "group relative min-h-[64px] cursor-pointer select-none overflow-hidden outline-none transition-[flex-grow,min-width] duration-[800ms] ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4067b1] motion-reduce:transition-none",
                     isExpanded
                       ? "flex-[4] sm:flex-[3.5] md:min-w-[300px] lg:flex-[3.2]"
                       : "flex-1 md:min-w-[88px]"
                   )}
                 >
                   <motion.div
-                    className="absolute inset-0"
-                    style={{ scale: entries[index].imgScale, filter: entries[index].imgFilter }}
+                    // md+: as wide as an open card, whatever the card's own width, so opening one only
+                    // uncovers more of its photo instead of resizing it on every frame
+                    className="absolute inset-0 md:inset-x-auto md:left-1/2 md:w-[54vw] md:-translate-x-1/2"
+                    style={{ scale: entries[index].imgScale }}
                   >
                   <Image
                     src={world.image}
@@ -378,11 +379,12 @@ export function OurWorld({
                     sizes="(min-width: 768px) 60vw, 100vw"
                     placeholder="blur"
                     className={cn(
-                      "object-cover transition-transform duration-700 ease-out motion-reduce:transition-none",
+                      "object-cover transition-transform duration-1000 ease-out motion-reduce:transition-none",
                       isExpanded ? "scale-105" : "scale-100"
                     )}
                   />
                   </motion.div>
+                  <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#0a1222]" style={{ opacity: entries[index].veil }} />
 
                   <div
                     className={cn(
@@ -422,7 +424,7 @@ export function OurWorld({
 
                   {/* Collapsed: the name sits flat along the bottom over a soft shade, like a photo caption. */}
                   {!isExpanded && (
-                    <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#0f1a2e]/85 via-[#0f1a2e]/45 to-transparent p-4 pt-14 md:p-5 md:pt-28">
+                    <div className="caption-in absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#0f1a2e]/85 via-[#0f1a2e]/45 to-transparent p-4 pt-14 md:p-5 md:pt-28">
                       <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/75">
                         <span
                           aria-hidden="true"
@@ -443,7 +445,7 @@ export function OurWorld({
                   {/* Open: the same navy shade as the closed captions (no white fade), text in white,
                       so it reads the same over every photo and in both themes. */}
                   {isExpanded && (
-                    <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end bg-gradient-to-t from-[#0f1a2e]/92 via-[#0f1a2e]/60 via-60% to-transparent p-5 pt-20 text-white sm:p-7 sm:pt-24 lg:p-8 lg:pt-32">
+                    <div className="caption-in absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end bg-gradient-to-t from-[#0f1a2e]/92 via-[#0f1a2e]/60 via-60% to-transparent p-5 pt-20 text-white sm:p-7 sm:pt-24 lg:p-8 lg:pt-32">
                       <p className="mb-3 flex items-center gap-1.5 text-xs font-medium text-white/80">
                         <span
                           aria-hidden="true"

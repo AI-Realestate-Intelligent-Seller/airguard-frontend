@@ -1,18 +1,17 @@
 /*
- * The Genesis drop's trip into King Hydrogen. At the end of the story the particle drop (WebGL,
- * inside the story section) is swapped, in the same frame, for this copy of it: the same teardrop
- * of dots, the same two colours, size and place, drawn on a 2D canvas pinned over the whole screen.
+ * The Genesis drop's trip into King Hydrogen, drawn for any point of it, so the scroll can play it
+ * forwards and back (liquid-reveal.tsx). As the story lets go, its particle drop (WebGL, inside the
+ * story section) is swapped for this copy: the same teardrop of dots, the same two colours, size and
+ * place, on a 2D canvas pinned over the whole screen.
  *
- *   fall    (1.35 s) the page glides on underneath while the drop falls into the next section. The
- *           dots condense into a lit glass drop that gathers speed, stretches as it goes and
- *           leaves a faint trail.
- *   impact  (1.2 s)  it strikes the surface: a soft flash of light, a crown of droplets thrown up
- *           that arc and fall back, the drop's own dots spraying out, and ripples spreading flat
- *           across the surface (ellipses, seen at an angle). At the moment of impact the section
- *           starts opening from that point (dropBus → liquid-reveal.tsx).
+ *   fall(v)    the page moves on underneath while the drop falls into the next section. The dots
+ *              condense into a lit glass drop that narrows and stretches as it goes, with a faint trail.
+ *   impact(k)  it strikes the surface: a soft flash of light, a crown of droplets thrown up that arc
+ *              and fall back, the drop's own dots spraying out, and ripples spreading flat across the
+ *              surface (ellipses, seen at an angle).
  *
  * Using a fresh overlay rather than moving the WebGL canvas keeps it clear of the clipped and
- * transformed wrappers the story section sits in. Any wheel, touch or key input ends it at once.
+ * transformed wrappers the story section sits in.
  */
 
 /** The drop's colours (chapter 3 of the genesis palette in particle-story.ts) and its group split. */
@@ -21,9 +20,10 @@ const SPLIT = 0.34;
 /** World units per screen height in the story (2 · tan(22.5°) · camera z of 12). */
 const WORLD_H = 2 * Math.tan((22.5 * Math.PI) / 180) * 12;
 
-const FALL = 1350; // ms
-const IMPACT = 1200; // ms for the splash to play out
-const TRAIL = 10; // positions kept for the trail
+const IMPACT = 1400; // ms the splash spans, from first touch to still water
+const TRAIL = 10; // points along the trail
+/** Where the drop strikes, as a share of the screen height (the section opens from there). */
+export const STRIKE_Y = 0.42;
 
 type Dot = { x: number; y: number; z: number; a: boolean; s: number; vx: number; vy: number };
 type Droplet = { a: number; v: number; r: number; delay: number };
@@ -91,36 +91,21 @@ function glassDrop(ctx: CanvasRenderingContext2D, r: number, dark: boolean, alph
   ctx.fill();
 }
 
-export function carryDrop(opts: {
-  /** The drop's centre on screen when it is handed over (px). */
-  from: { x: number; y: number };
-  /** The story canvas's height in px (sets the drop's size). */
-  storyHeight: number;
-  /** Scroll position to glide to (the top of the next section). */
-  scrollTo: number;
-  dark: boolean;
-  small: boolean;
-  /** The drop has struck the surface of the next section (viewport px): it opens from there. */
-  onLand: (x: number, y: number) => void;
-  onCancel?: () => void;
-}) {
-  const { from, storyHeight, scrollTo, dark, small, onLand } = opts;
+export type DropScene = { fall: (v: number) => void; impact: (k: number) => void; dispose: () => void };
+
+/** @param storyHeight the story canvas's height in px (sets the drop's size and where it starts) */
+export function mountDrop({ storyHeight, dark, small }: { storyHeight: number; dark: boolean; small: boolean }): DropScene | null {
   const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
   canvas.setAttribute("aria-hidden", "true");
   Object.assign(canvas.style, { position: "fixed", inset: "0", width: "100vw", height: "100svh", zIndex: "75", pointerEvents: "none" });
   document.body.appendChild(canvas);
-  const ctx = canvas.getContext("2d");
-  const dpr = Math.min(devicePixelRatio, 2);
+  const dpr = 1; // soft shapes in motion: more pixels only cost frames
   const W = innerWidth;
   const H = innerHeight;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
-  if (!ctx) {
-    canvas.remove();
-    window.scrollTo({ top: scrollTo, behavior: "smooth" });
-    onLand(W / 2, H / 2);
-    return () => {};
-  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const unit = storyHeight / WORLD_H; // px per world unit
@@ -129,16 +114,30 @@ export function carryDrop(opts: {
   const [cA, cB] = dark ? COLORS.dark : COLORS.light;
   const water = dark ? "#9fd0ff" : "#3d93ec";
   const dotPx = Math.max(2, unit * 0.055);
-  const fromScroll = scrollY;
-  const toY = H * 0.42; // where it strikes in the next section (the section opens from there)
-  const t0 = performance.now();
-  const trail: { x: number; y: number }[] = [];
-  let raf = 0;
-  let landed = false;
-  let gone = false;
+  // Each colour's dot, drawn once and stamped: 1,600 separate paths a frame would be slow.
+  const stamp = (color: string) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const g = c.getContext("2d")!;
+    g.fillStyle = color;
+    g.arc(16, 16, 15, 0, Math.PI * 2);
+    g.fill();
+    return c;
+  };
+  const dotA = stamp(cA);
+  const dotB = stamp(cB);
+  const x = W / 2;
+  const fromY = storyHeight / 2;
+  const toY = H * STRIKE_Y;
+  /** The drop at a point of the fall: it gathers speed, and narrows and stretches near the surface. */
+  const at = (v: number) => {
+    const g = v * v * v;
+    const shrink = 1 - 0.55 * g;
+    return { y: fromY + (toY - fromY) * g, shrink, stretch: Math.pow(v, 1.6) };
+  };
 
   /** Falling: dots condensing into the glass drop, with its trail. */
-  const drawFall = (cx: number, cy: number, sx: number, sy: number, v: number) => {
+  const drawFall = (cx: number, cy: number, sx: number, sy: number, v: number, trail: { x: number; y: number }[]) => {
     ctx.clearRect(0, 0, W, H);
     const material = Math.min(1, v / 0.5);
     // the trail: a fading, tapering streak along the last few positions
@@ -160,13 +159,14 @@ export function carryDrop(opts: {
     // the story's dots, giving way to the glass drop
     if (material < 1) {
       if (dark) ctx.globalCompositeOperation = "lighter";
-      for (const d of dots) {
+      // fewer of them as they fade: each is a draw of its own
+      const left = Math.ceil(dots.length * (1 - 0.75 * material));
+      for (let i = 0; i < left; i++) {
+        const d = dots[i];
         const depth = 1 + d.z * 0.06;
         ctx.globalAlpha = (0.55 + 0.35 * d.s) * (1 - material);
-        ctx.fillStyle = d.a ? cA : cB;
-        ctx.beginPath();
-        ctx.arc(cx + d.x * unit * sx * depth, cy - d.y * unit * sy * depth, dotPx * d.s * 0.5, 0, Math.PI * 2);
-        ctx.fill();
+        const r = dotPx * d.s * 0.5;
+        ctx.drawImage(d.a ? dotA : dotB, cx + d.x * unit * sx * depth - r, cy - d.y * unit * sy * depth - r, r * 2, r * 2);
       }
       ctx.globalCompositeOperation = "source-over";
     }
@@ -212,14 +212,14 @@ export function carryDrop(opts: {
     const sprayFade = Math.pow(Math.max(0, 1 - k * 1.4), 1.3);
     if (sprayFade > 0) {
       if (dark) ctx.globalCompositeOperation = "lighter";
-      for (const d of dots) {
+      const left = Math.ceil(dots.length * (0.12 + 0.28 * sprayFade));
+      for (let i = 0; i < left; i++) {
+        const d = dots[i];
         const x = cx + d.x * unit * 0.35 * (1 - e) + d.vx * e * unit * 2.6;
         const y = cy - d.y * unit * 0.2 * (1 - e) - d.vy * e * unit * 1.1 + e * e * unit * 0.6;
         ctx.globalAlpha = (0.5 + 0.35 * d.s) * sprayFade;
-        ctx.fillStyle = d.a ? cA : cB;
-        ctx.beginPath();
-        ctx.arc(x, y, dotPx * d.s * 0.45, 0, Math.PI * 2);
-        ctx.fill();
+        const r = dotPx * d.s * 0.45;
+        ctx.drawImage(d.a ? dotA : dotB, x - r, y - r, r * 2, r * 2);
       }
       ctx.globalCompositeOperation = "source-over";
     }
@@ -248,55 +248,21 @@ export function carryDrop(opts: {
     ctx.globalAlpha = 1;
   };
 
-  const step = (now: number) => {
-    const t = now - t0;
-    if (t < FALL) {
-      const v = t / FALL;
-      const ease = v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2;
-      window.scrollTo({ top: fromScroll + (scrollTo - fromScroll) * ease, behavior: "instant" });
-      // it gathers speed (on screen it moves only a little: the page is moving up past it),
-      // narrows and stretches more and more as it nears the surface
-      const g = v * v * v;
-      const stretch = Math.pow(v, 1.6);
-      const shrink = 1 - 0.55 * g;
-      const cx = from.x;
-      const cy = from.y + (toY - from.y) * g;
-      trail.push({ x: cx, y: cy - unit * 0.9 * shrink });
-      if (trail.length > TRAIL) trail.shift();
-      drawFall(cx, cy, (1 - 0.2 * stretch) * shrink, (1 + 0.38 * stretch) * shrink, v);
-    } else {
-      if (!landed) {
-        landed = true;
-        window.scrollTo({ top: scrollTo, behavior: "instant" });
-        onLand(from.x, toY);
-      }
-      const k = Math.min(1, (t - FALL) / IMPACT);
-      drawImpact(from.x, toY, k);
-      if (k >= 1) {
-        stop();
-        return;
-      }
-    }
-    raf = requestAnimationFrame(step);
+  return {
+    fall(v) {
+      const { y, shrink, stretch } = at(v);
+      // On screen it moves only a little (the page moves up past it), so the trail runs up behind it
+      // by how much it has fallen into the page.
+      const length = unit * 1.6 * v * v;
+      const top = y - unit * 0.9 * shrink;
+      const trail = Array.from({ length: TRAIL }, (_, i) => ({ x, y: top - length * (1 - i / (TRAIL - 1)) }));
+      drawFall(x, y, (1 - 0.2 * stretch) * shrink, (1 + 0.38 * stretch) * shrink, v, trail);
+    },
+    impact(k) {
+      drawImpact(x, toY, k);
+    },
+    dispose() {
+      canvas.remove();
+    },
   };
-  const stop = () => {
-    if (gone) return;
-    gone = true;
-    cancelAnimationFrame(raf);
-    canvas.remove();
-    window.removeEventListener("wheel", interrupt);
-    window.removeEventListener("touchstart", interrupt);
-    window.removeEventListener("keydown", interrupt);
-  };
-  const interrupt = () => {
-    const wasFalling = !landed;
-    stop();
-    // once it has struck, the section is already opening: let that finish
-    if (wasFalling) opts.onCancel?.();
-  };
-  window.addEventListener("wheel", interrupt, { passive: true });
-  window.addEventListener("touchstart", interrupt, { passive: true });
-  window.addEventListener("keydown", interrupt);
-  raf = requestAnimationFrame(step);
-  return stop;
 }
