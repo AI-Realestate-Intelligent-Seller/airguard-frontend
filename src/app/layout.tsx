@@ -10,6 +10,7 @@ import { THEME_SCRIPT } from "@/lib/theme";
 import { LOCALE_SCRIPT } from "@/i18n/script";
 import { LocaleCurtain } from "@/components/i18n/locale-curtain";
 import { DomTranslator } from "@/components/i18n/dom-translator";
+import { KohdaChat } from "@/components/layout/kohda-chat";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CartDrawer />
         <LocaleCurtain />
         <DomTranslator />
+        <KohdaChat />
       </body>
     </html>
   );
